@@ -137,6 +137,16 @@
             android:text="Auto update"
             android:textAllCaps="false"
             android:textColor="@color/accent" />
+            <Button
+        android:id="@+id/parallelBtn"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:backgroundTint="@color/card_bg"
+        android:text="Simultaneous: 2"
+        android:textAllCaps="false"
+        android:textColor="@color/text_dark" />
 
         <!-- Quality card -->
         <LinearLayout
