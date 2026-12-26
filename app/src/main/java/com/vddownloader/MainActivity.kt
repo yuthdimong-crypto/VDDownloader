@@ -27,6 +27,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btn1080: Button
     private lateinit var btn720: Button
     private lateinit var btnMp3: Button
+    private lateinit var updateBtn: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
 
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
         btn1080 = findViewById(R.id.btn1080)
         btn720 = findViewById(R.id.btn720)
         btnMp3 = findViewById(R.id.btnMp3)
+        updateBtn = findViewById(R.id.updateBtn)
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
 
@@ -51,6 +53,7 @@ class MainActivity : AppCompatActivity() {
         btn1080.setOnClickListener { startDownload("1080", false) }
         btn720.setOnClickListener { startDownload("720", false) }
         btnMp3.setOnClickListener { startDownload("best", true) }
+        updateBtn.setOnClickListener { manualUpdate() }
 
         handleShareIntent(intent)
         initEngine()
@@ -77,6 +80,28 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 statusText.text = "Engine failed to start: ${e.message}"
             }
+        }
+    }
+
+    // Manual update when the user taps the Auto update button.
+    private fun manualUpdate() {
+        if (!engineReady) {
+            toast("Still preparing, please wait")
+            return
+        }
+        setDownloadButtonsEnabled(false)
+        statusText.text = "Updating yt-dlp..."
+        lifecycleScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                try {
+                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
+                    "Update finished"
+                } catch (e: Exception) {
+                    "Update failed: ${e.message}"
+                }
+            }
+            setDownloadButtonsEnabled(true)
+            statusText.text = message
         }
     }
 
