@@ -4,12 +4,9 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.Environment
-import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ProgressBar
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -25,31 +22,35 @@ import java.io.File
 class MainActivity : AppCompatActivity() {
 
     private lateinit var urlInput: EditText
-    private lateinit var qualitySpinner: Spinner
-    private lateinit var audioCheck: CheckBox
     private lateinit var downloadBtn: Button
+    private lateinit var btn4k: Button
+    private lateinit var btn1080: Button
+    private lateinit var btn720: Button
+    private lateinit var btnMp3: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
 
     private var engineReady = false
-    private val qualities = listOf("360", "480", "720", "1080", "1440", "2160", "best")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         urlInput = findViewById(R.id.urlInput)
-        qualitySpinner = findViewById(R.id.qualitySpinner)
-        audioCheck = findViewById(R.id.audioCheck)
         downloadBtn = findViewById(R.id.downloadBtn)
+        btn4k = findViewById(R.id.btn4k)
+        btn1080 = findViewById(R.id.btn1080)
+        btn720 = findViewById(R.id.btn720)
+        btnMp3 = findViewById(R.id.btnMp3)
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
 
-        qualitySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, qualities)
-        qualitySpinner.setSelection(qualities.indexOf("1080"))
-
         findViewById<Button>(R.id.pasteBtn).setOnClickListener { pasteFromClipboard() }
-        downloadBtn.setOnClickListener { startDownload() }
+        downloadBtn.setOnClickListener { startDownload("1080", false) }
+        btn4k.setOnClickListener { startDownload("2160", false) }
+        btn1080.setOnClickListener { startDownload("1080", false) }
+        btn720.setOnClickListener { startDownload("720", false) }
+        btnMp3.setOnClickListener { startDownload("best", true) }
 
         handleShareIntent(intent)
         initEngine()
@@ -65,7 +66,7 @@ class MainActivity : AppCompatActivity() {
                     FFmpeg.getInstance().init(applicationContext)
                 }
                 engineReady = true
-                downloadBtn.isEnabled = true
+                setDownloadButtonsEnabled(true)
                 statusText.text = "Ready"
             } catch (e: Exception) {
                 statusText.text = "Engine failed to start: ${e.message}"
@@ -73,7 +74,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startDownload() {
+    private fun setDownloadButtonsEnabled(enabled: Boolean) {
+        listOf(downloadBtn, btn4k, btn1080, btn720, btnMp3).forEach { it.isEnabled = enabled }
+    }
+
+    private fun startDownload(quality: String, audioOnly: Boolean) {
         if (!engineReady) {
             toast("Still preparing, please wait")
             return
@@ -83,13 +88,11 @@ class MainActivity : AppCompatActivity() {
             toast("Paste a valid link")
             return
         }
-        val quality = qualities[qualitySpinner.selectedItemPosition]
-        val audioOnly = audioCheck.isChecked
         // App folder on the phone: Android/data/com.vddownloader/files/Movies
         val outDir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir
         outDir.mkdirs()
 
-        downloadBtn.isEnabled = false
+        setDownloadButtonsEnabled(false)
         progressBar.progress = 0
         statusText.text = "Starting..."
 
@@ -97,7 +100,7 @@ class MainActivity : AppCompatActivity() {
             val result = withContext(Dispatchers.IO) {
                 runDownload(url, quality, audioOnly, outDir)
             }
-            downloadBtn.isEnabled = true
+            setDownloadButtonsEnabled(true)
             statusText.text = result
         }
     }
@@ -134,7 +137,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Same format logic as the Python version: cap the height, prefer mp4.
+    // Cap the height and prefer mp4.
     private fun buildFormat(quality: String): String {
         if (quality == "best") return "bv*+ba/b"
         val h = quality.toInt()
