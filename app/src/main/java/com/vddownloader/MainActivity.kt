@@ -472,14 +472,31 @@ class MainActivity : AppCompatActivity() {
         else -> "MP3 Audio"
     }
 
-    private fun refreshQualityUi() {
+        private fun refreshQualityUi() {
+        val density = resources.displayMetrics.density
+
+        // Settings button uses the same pill shape as the other buttons
+        val side = (20 * density).toInt()
+        settingsBtn.background = ContextCompat.getDrawable(this, R.drawable.bg_button_pill)
+        settingsBtn.backgroundTintList =
+            ColorStateList.valueOf(ContextCompat.getColor(this, R.color.card_bg))
+        settingsBtn.setPadding(side, 0, side, 0)
+
+        // Quality buttons: same height, pill shape, visible in light and dark mode
+        btnMp3.text = "MP3\nAudio"
+        val pad = (4 * density).toInt()
         val pairs = listOf("2160" to btn4k, "1080" to btn1080, "720" to btn720, "mp3" to btnMp3)
         for ((value, button) in pairs) {
             val selected = value == mode
-            val bg = if (selected) R.color.accent else R.color.card_bg
-            val fg = if (selected) R.color.card_bg else R.color.text_dark
+            val bg = if (selected) R.color.accent else R.color.app_bg
+            val fg = if (selected) Color.WHITE else ContextCompat.getColor(this, R.color.text_dark)
+            button.background = ContextCompat.getDrawable(this, R.drawable.bg_button_pill)
             button.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, bg))
-            button.setTextColor(ContextCompat.getColor(this, fg))
+            button.setTextColor(fg)
+            button.setPadding(pad, pad, pad, pad)
+            val lp = button.layoutParams
+            lp.height = (56 * density).toInt()
+            button.layoutParams = lp
         }
     }
 
