@@ -11,6 +11,17 @@
         android:orientation="vertical"
         android:padding="16dp">
 
+        <!-- Top bar: settings button on the right -->
+        <Button
+            android:id="@+id/settingsBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:backgroundTint="@color/card_bg"
+            android:text="⚙ Settings"
+            android:textAllCaps="false"
+            android:textColor="@color/accent" />
+
         <!-- Header: logo + app name (hidden in code) -->
         <LinearLayout
             android:layout_width="match_parent"
