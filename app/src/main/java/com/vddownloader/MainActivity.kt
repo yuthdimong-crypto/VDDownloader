@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity() {
         initEngine()
     }
 
-    // Load yt-dlp and ffmpeg. The first start can take a while.
+    // Load yt-dlp and ffmpeg, then auto-update yt-dlp. The first start can take a while.
     private fun initEngine() {
         lifecycleScope.launch {
             statusText.text = "Preparing downloader (first start may take a minute)..."
@@ -64,6 +64,12 @@ class MainActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) {
                     YoutubeDL.getInstance().init(applicationContext)
                     FFmpeg.getInstance().init(applicationContext)
+                    // Auto update yt-dlp. If it fails (e.g. no internet), keep the current version.
+                    try {
+                        YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
+                    } catch (e: Exception) {
+                        // ignore update errors
+                    }
                 }
                 engineReady = true
                 setDownloadButtonsEnabled(true)
