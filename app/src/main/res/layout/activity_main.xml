@@ -127,6 +127,16 @@
             android:text="Detect Link from Clipboard"
             android:textAllCaps="false"
             android:textColor="@color/text_secondary" />
+                <Button
+            android:id="@+id/updateBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="@color/card_bg"
+            android:text="Auto update"
+            android:textAllCaps="false"
+            android:textColor="@color/accent" />
 
         <!-- Quality card -->
         <LinearLayout
