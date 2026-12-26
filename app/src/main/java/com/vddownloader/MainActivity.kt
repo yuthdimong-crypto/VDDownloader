@@ -57,9 +57,6 @@ class MainActivity : AppCompatActivity() {
     // How many videos download at the same time (1 to 5, chosen by the user)
     private var maxParallel = 2
 
-    // Current yt-dlp version (filled in on a background thread)
-    private var ytdlVer = "?"
-
     // "auto" = best up to 4K (default), "2160" / "1080" / "720" = manual video, "mp3" = audio only
     private var mode = "auto"
 
@@ -125,9 +122,9 @@ class MainActivity : AppCompatActivity() {
         "?"
     }
 
-    // Normal: grey "App v1.0 · yt-dlp X".  Alert: red alert line above the same text.
+    // Normal: grey "App v1.0.x".  Alert: red alert line above the same text.
     private fun showVersionInfo(alertLine: String? = null) {
-        val base = "App v${appVersion()} · yt-dlp $ytdlVer"
+        val base = "App v${appVersion()}"
         if (alertLine == null) {
             versionText.text = base
             versionText.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
@@ -215,17 +212,14 @@ class MainActivity : AppCompatActivity() {
     // ---------- Engine & yt-dlp update ----------
 
     // Returns 0 = no new version, 1 = new version installed, 2 = update failed
-    // Runs on a background thread and refreshes the yt-dlp version afterwards
     private fun runYtdlUpdate(): Int {
-        val code = try {
+        return try {
             val status = YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
             val text = status?.toString()?.uppercase() ?: ""
             if (text.contains("DONE")) 1 else 0
         } catch (e: Exception) {
             2
         }
-        ytdlVer = readYtdlVersion()
-        return code
     }
 
     private fun initEngine() {
