@@ -20,6 +20,7 @@ import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -96,6 +97,7 @@ class MainActivity : AppCompatActivity() {
 
         maxParallel = prefs.getInt("parallel", 2).coerceIn(1, 5)
 
+        hideBrandHeader()
         limitWidthForTablets()
         setupMultiLineInput()
         addClearButton()
@@ -130,6 +132,35 @@ class MainActivity : AppCompatActivity() {
     // Short messages are shown as toasts, since the status line is hidden
     private fun status(message: String) {
         toast(message)
+    }
+
+    // ---------- Hide the logo and app name at the top ----------
+
+    // Finds the logo inside the layout and hides the whole header row it belongs to,
+    // so everything below moves up
+    private fun hideBrandHeader() {
+        val scrollView = (findViewById<View>(android.R.id.content) as ViewGroup).getChildAt(0) as? ViewGroup
+            ?: return
+        val content = scrollView.getChildAt(0) as? ViewGroup ?: return
+        val logo = findFirstImageView(content) ?: return
+
+        var header: View = logo
+        while (header.parent is View && header.parent !== content) {
+            header = header.parent as View
+        }
+        header.visibility = View.GONE
+    }
+
+    private fun findFirstImageView(group: ViewGroup): ImageView? {
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child is ImageView) return child
+            if (child is ViewGroup) {
+                val found = findFirstImageView(child)
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     // ---------- Link row: wider and taller link box, small buttons on the right ----------
