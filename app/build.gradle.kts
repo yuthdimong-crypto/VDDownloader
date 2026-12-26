@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// GitHub Actions gives every build a new run number (1, 2, 3, ...).
+// That number becomes the build number, so each new build has a new version.
+val buildNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.vddownloader"
     compileSdk = 34
@@ -11,8 +15,8 @@ android {
         applicationId = "com.vddownloader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = buildNumber
+        versionName = "1.0.$buildNumber"
     }
 
     buildTypes {
@@ -34,6 +38,8 @@ android {
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    // yt-dlp and Python packaged for Android
     implementation("io.github.junkfood02.youtubedl-android:library:0.17.4")
+    // ffmpeg, needed to merge video and audio for 1080p and above
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.17.4")
 }
