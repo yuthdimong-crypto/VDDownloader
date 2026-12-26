@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContentValues
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -76,9 +77,23 @@ class MainActivity : AppCompatActivity() {
         updateBtn.setOnClickListener { manualUpdate() }
 
         setDownloadButtonsEnabled(false)
+        setAlert(false)
         refreshQualityUi()
         handleShareIntent(intent)
         initEngine()
+    }
+
+    // ---------- Alert badge on Auto update button ----------
+
+    // Red = something needs attention (new version, error). Tapping the button clears it.
+    private fun setAlert(on: Boolean, label: String = "Auto update") {
+        updateBtn.text = if (on) "$label ●" else "Auto update"
+        updateBtn.backgroundTintList = ColorStateList.valueOf(
+            if (on) Color.parseColor("#E53935") else ContextCompat.getColor(this, R.color.card_bg)
+        )
+        updateBtn.setTextColor(
+            if (on) Color.WHITE else ContextCompat.getColor(this, R.color.accent)
+        )
     }
 
     // ---------- Quality selection ----------
@@ -109,25 +124,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Engine ----------
+    // ---------- Engine & yt-dlp update ----------
+
+    // Returns 0 = no new version, 1 = new version installed, 2 = update failed
+    private fun runYtdlUpdate(): Int {
+        return try {
+            val status = YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
+            val text = status?.toString()?.uppercase() ?: ""
+            if (text.contains("DONE")) 1 else 0
+        } catch (e: Exception) {
+            2
+        }
+    }
 
     private fun initEngine() {
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                val updateCode = withContext(Dispatchers.IO) {
                     YoutubeDL.getInstance().init(applicationContext)
                     FFmpeg.getInstance().init(applicationContext)
-                    // Auto update yt-dlp at startup (failure is ignored, app still works)
-                    try {
-                        YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
-                    } catch (e: Exception) {
-                    }
+                    // Auto update yt-dlp at startup
+                    runYtdlUpdate()
                 }
                 engineReady = true
                 setDownloadButtonsEnabled(true)
                 statusText.text = "Ready"
+                when (updateCode) {
+                    1 -> setAlert(true, "New version")
+                    2 -> setAlert(true, "Update failed")
+                }
             } catch (e: Exception) {
                 statusText.text = "Engine failed to start: ${e.message}"
+                setAlert(true, "Error")
             }
         }
     }
@@ -137,20 +165,21 @@ class MainActivity : AppCompatActivity() {
             toast("Engine is still starting, please wait")
             return
         }
+        setAlert(false)
         setDownloadButtonsEnabled(false)
         updateBtn.isEnabled = false
         statusText.text = "Updating yt-dlp..."
 
         lifecycleScope.launch {
-            val message = withContext(Dispatchers.IO) {
-                try {
-                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
-                    "Update finished"
-                } catch (e: Exception) {
-                    "Update failed: ${e.message}"
+            val code = withContext(Dispatchers.IO) { runYtdlUpdate() }
+            when (code) {
+                1 -> statusText.text = "New yt-dlp version installed"
+                2 -> {
+                    statusText.text = "Update failed, check your internet connection"
+                    setAlert(true, "Update failed")
                 }
+                else -> statusText.text = "yt-dlp is already up to date"
             }
-            statusText.text = message
             updateBtn.isEnabled = true
             setDownloadButtonsEnabled(true)
         }
@@ -188,6 +217,9 @@ class MainActivity : AppCompatActivity() {
                 runDownload(url, quality, audioOnly, tempDir)
             }
             statusText.text = result
+            if (result.startsWith("Failed")) {
+                setAlert(true, "Error")
+            }
             setDownloadButtonsEnabled(true)
         }
     }
