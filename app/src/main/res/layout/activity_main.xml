@@ -11,7 +11,7 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- Header: logo + app name -->
+        <!-- Header: logo + app name (hidden in code) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -78,18 +78,19 @@
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
-        <!-- Link input pill -->
+        <!-- Link input pill: one button on the right that changes Paste -> Download -> Clear -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:background="@drawable/bg_pill"
             android:gravity="center_vertical"
+            android:minHeight="64dp"
             android:orientation="horizontal"
-            android:paddingStart="16dp"
+            android:paddingStart="18dp"
             android:paddingEnd="6dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
 
             <EditText
                 android:id="@+id/urlInput"
@@ -108,9 +109,10 @@
                 android:id="@+id/downloadBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
                 android:backgroundTint="@color/accent"
                 android:enabled="false"
-                android:text="Download"
+                android:text="Paste"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold" />
@@ -127,7 +129,8 @@
             android:text="Detect Link from Clipboard"
             android:textAllCaps="false"
             android:textColor="@color/text_secondary" />
-                <Button
+
+        <Button
             android:id="@+id/updateBtn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -137,25 +140,27 @@
             android:text="Auto update"
             android:textAllCaps="false"
             android:textColor="@color/accent" />
-            <TextView
-        android:id="@+id/versionText"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="4dp"
-        android:gravity="center"
-        android:textColor="@color/text_secondary"
-        android:textSize="13sp" />
-            <Button
-        android:id="@+id/parallelBtn"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="8dp"
-        android:backgroundTint="@color/card_bg"
-        android:text="Simultaneous: 2"
-        android:textAllCaps="false"
-        android:textColor="@color/text_dark" />
+
+        <TextView
+            android:id="@+id/versionText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/parallelBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="@color/card_bg"
+            android:text="Simultaneous: 2"
+            android:textAllCaps="false"
+            android:textColor="@color/text_dark" />
 
         <!-- Quality card -->
         <LinearLayout
@@ -271,7 +276,7 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- Progress and status -->
+        <!-- Progress and status (both hidden in code; each link has its own row) -->
         <ProgressBar
             android:id="@+id/progressBar"
             style="?android:attr/progressBarStyleHorizontal"
