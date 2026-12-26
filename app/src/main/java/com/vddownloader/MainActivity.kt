@@ -99,6 +99,7 @@ class MainActivity : AppCompatActivity() {
         limitWidthForTablets()
         setupMultiLineInput()
         addClearButton()
+        tuneLinkRow()
         addResultsBox()
 
         pasteBtn.setOnClickListener { pasteFromClipboard() }
@@ -129,6 +130,43 @@ class MainActivity : AppCompatActivity() {
     // Short messages are shown as toasts, since the status line is hidden
     private fun status(message: String) {
         toast(message)
+    }
+
+    // ---------- Link row: wider link box, smaller buttons pushed to the right ----------
+
+    private fun tuneLinkRow() {
+        val density = resources.displayMetrics.density
+        val row = downloadBtn.parent as? LinearLayout ?: return
+
+        // The link box takes all the free width
+        val inputLp = urlInput.layoutParams as? LinearLayout.LayoutParams
+        if (inputLp != null) {
+            inputLp.width = 0
+            inputLp.weight = 1f
+            inputLp.rightMargin = (4 * density).toInt()
+            urlInput.layoutParams = inputLp
+        }
+
+        // Smaller buttons that sit tight on the right side
+        for (button in listOf(downloadBtn, clearBtn)) {
+            button.minWidth = 0
+            button.minHeight = 0
+            button.textSize = 13f
+            button.setPadding(
+                (10 * density).toInt(),
+                (5 * density).toInt(),
+                (10 * density).toInt(),
+                (5 * density).toInt()
+            )
+            val lp = (button.layoutParams as? LinearLayout.LayoutParams)
+                ?: LinearLayout.LayoutParams(0, 0)
+            lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            lp.weight = 0f
+            lp.leftMargin = (4 * density).toInt()
+            button.layoutParams = lp
+        }
+        row.requestLayout()
     }
 
     // ---------- Per-download result rows (one row per link) ----------
@@ -196,14 +234,13 @@ class MainActivity : AppCompatActivity() {
         clearBtn = Button(this).apply {
             text = "✕ Clear Link"
             isAllCaps = false
-            textSize = 13f
             setTextColor(Color.WHITE)
             backgroundTintList = ColorStateList.valueOf(Color.parseColor("#111827"))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                leftMargin = (8 * density).toInt()
+                leftMargin = (4 * density).toInt()
             }
             visibility = View.GONE
             setOnClickListener {
