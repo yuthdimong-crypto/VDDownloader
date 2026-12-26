@@ -12,9 +12,12 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -79,6 +82,7 @@ class MainActivity : AppCompatActivity() {
 
         maxParallel = prefs.getInt("parallel", 2).coerceIn(1, 5)
 
+        limitWidthForTablets()
         setupMultiLineInput()
 
         pasteBtn.setOnClickListener { pasteFromClipboard() }
@@ -104,6 +108,27 @@ class MainActivity : AppCompatActivity() {
         refreshParallelUi()
         handleShareIntent(intent)
         initEngine()
+    }
+
+    // ---------- Phone and tablet layout ----------
+
+    // On tablets the content is centred and kept at most 600dp wide.
+    // On phones the screen is narrower than 600dp, so nothing changes.
+    private fun limitWidthForTablets() {
+        val density = resources.displayMetrics.density
+        val maxWidthPx = (600 * density).toInt()
+        val screenWidthPx = resources.displayMetrics.widthPixels
+        if (screenWidthPx <= maxWidthPx) return
+
+        // Root of the layout is the ScrollView; its first child holds all the content
+        val scrollView = (findViewById<View>(android.R.id.content) as ViewGroup).getChildAt(0) as? ViewGroup
+        val content = scrollView?.getChildAt(0) ?: return
+        val lp = content.layoutParams
+        if (lp is FrameLayout.LayoutParams) {
+            lp.width = maxWidthPx
+            lp.gravity = Gravity.CENTER_HORIZONTAL
+            content.layoutParams = lp
+        }
     }
 
     // ---------- Version info under the Auto update button ----------
