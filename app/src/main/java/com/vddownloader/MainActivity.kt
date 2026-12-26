@@ -90,6 +90,10 @@ class MainActivity : AppCompatActivity() {
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
 
+        // Hide the overall progress bar and the summary line; each link has its own row instead
+        progressBar.visibility = View.GONE
+        statusText.visibility = View.GONE
+
         maxParallel = prefs.getInt("parallel", 2).coerceIn(1, 5)
 
         limitWidthForTablets()
@@ -122,7 +126,12 @@ class MainActivity : AppCompatActivity() {
         initEngine()
     }
 
-    // ---------- Per-download result rows (one row per link, below the status line) ----------
+    // Short messages are shown as toasts, since the status line is hidden
+    private fun status(message: String) {
+        toast(message)
+    }
+
+    // ---------- Per-download result rows (one row per link) ----------
 
     private fun addResultsBox() {
         resultsBox = LinearLayout(this).apply {
@@ -132,8 +141,8 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        val parent = statusText.parent as ViewGroup
-        parent.addView(resultsBox, parent.indexOfChild(statusText) + 1)
+        val parent = progressBar.parent as ViewGroup
+        parent.addView(resultsBox, parent.indexOfChild(progressBar) + 1)
     }
 
     // Builds one label + progress bar per link, in the order they were pasted
@@ -168,9 +177,11 @@ class MainActivity : AppCompatActivity() {
     private fun shortUrl(url: String): String =
         if (url.length > 40) url.take(40) + "…" else url
 
+    // Keeps the "N. link" part and replaces the status after the dash
     private fun setRowText(index: Int, text: String, color: Int) {
         val row = rows.getOrNull(index) ?: return
-        row.label.text = "${index + 1}. ${row.label.text.toString().substringAfter(". ").substringBefore("  —")}  —  $text"
+        val urlPart = row.label.text.toString().substringBefore("  —")
+        row.label.text = "$urlPart  —  $text"
         row.label.setTextColor(color)
     }
 
@@ -197,7 +208,6 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
             setOnClickListener {
                 urlInput.setText("")
-                statusText.text = "Link cleared"
             }
         }
         val parent = downloadBtn.parent as ViewGroup
@@ -277,7 +287,7 @@ class MainActivity : AppCompatActivity() {
                 maxParallel = which + 1
                 prefs.edit().putInt("parallel", maxParallel).apply()
                 refreshParallelUi()
-                statusText.text = "Simultaneous downloads: $maxParallel"
+                status("Simultaneous downloads: $maxParallel")
             }
             .show()
     }
@@ -307,7 +317,7 @@ class MainActivity : AppCompatActivity() {
         // Tapping the selected quality again goes back to Auto
         mode = if (mode == newMode) "auto" else newMode
         refreshQualityUi()
-        statusText.text = "Quality: ${modeLabel(mode)}"
+        status("Quality: ${modeLabel(mode)}")
     }
 
     private fun modeLabel(m: String): String = when (m) {
@@ -353,14 +363,13 @@ class MainActivity : AppCompatActivity() {
                 }
                 engineReady = true
                 setDownloadButtonsEnabled(true)
-                statusText.text = "Ready"
                 when (updateCode) {
                     1 -> setAlert(true, "New version")
                     2 -> setAlert(true, "Update failed")
                     else -> showVersionInfo()
                 }
             } catch (e: Exception) {
-                statusText.text = "Engine failed to start: ${e.message}"
+                status("Engine failed to start: ${e.message}")
                 setAlert(true, "Error")
             }
         }
@@ -374,21 +383,21 @@ class MainActivity : AppCompatActivity() {
         setAlert(false)
         setDownloadButtonsEnabled(false)
         updateBtn.isEnabled = false
-        statusText.text = "Updating yt-dlp..."
+        status("Updating yt-dlp...")
 
         lifecycleScope.launch {
             val code = withContext(Dispatchers.IO) { runYtdlUpdate() }
             when (code) {
                 1 -> {
-                    statusText.text = "New yt-dlp version installed"
+                    status("New yt-dlp version installed")
                     setAlert(true, "New version")
                 }
                 2 -> {
-                    statusText.text = "Update failed, check your internet connection"
+                    status("Update failed, check your internet connection")
                     setAlert(true, "Update failed")
                 }
                 else -> {
-                    statusText.text = "yt-dlp is already up to date"
+                    status("yt-dlp is already up to date")
                     showVersionInfo()
                 }
             }
@@ -419,15 +428,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         setDownloadButtonsEnabled(false)
-        progressBar.progress = 0
-        statusText.text = "Starting ${urls.size} download(s), $maxParallel at a time..."
         resetRows(urls)
 
         lifecycleScope.launch {
             val total = urls.size
             var finished = 0
             var failed = 0
-            var lastError = ""
             val semaphore = Semaphore(maxParallel)
 
             coroutineScope {
@@ -446,27 +452,23 @@ class MainActivity : AppCompatActivity() {
                                 finished++
                                 if (result.startsWith("Failed")) {
                                     failed++
-                                    lastError = result
-                                    setRowText(index, "✕ Failed", Color.parseColor("#E53935"))
+                                    setRowText(index, "✕ ${result.take(90)}", Color.parseColor("#E53935"))
                                     setRowProgress(index, 100)
                                     setAlert(true, "Error")
                                 } else {
                                     setRowText(index, "✓ Saved to Gallery", Color.parseColor("#16A34A"))
                                     setRowProgress(index, 100)
                                 }
-                                progressBar.progress = finished * 100 / total
-                                statusText.text = "Finished $finished/$total (failed: $failed)"
                             }
                         }
                     }
                 }.awaitAll()
             }
 
-            statusText.text = if (failed == 0) {
-                "All $total download(s) saved to Gallery"
-            } else {
-                "Finished: ${total - failed} ok, $failed failed. Last error: $lastError"
-            }
+            toast(
+                if (failed == 0) "All $total download(s) saved to Gallery"
+                else "Done: ${total - failed} ok, $failed failed"
+            )
             setDownloadButtonsEnabled(true)
         }
     }
