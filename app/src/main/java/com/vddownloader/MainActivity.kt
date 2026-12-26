@@ -102,4 +102,64 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Runs on a background thread (called from Disp
+    // Runs on a background thread (called from Dispatchers.IO).
+    private fun runDownload(url: String, quality: String, audioOnly: Boolean, outDir: File): String {
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--no-playlist")
+            addOption("--no-warnings")
+            addOption("-o", File(outDir, "%(title).150B [%(id)s].%(ext)s").absolutePath)
+            if (audioOnly) {
+                addOption("-f", "ba/b")
+                addOption("-x")
+                addOption("--audio-format", "mp3")
+            } else {
+                addOption("-f", buildFormat(quality))
+                addOption("--merge-output-format", "mp4")
+            }
+        }
+        return try {
+            val response = YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
+                runOnUiThread {
+                    progressBar.progress = progress.toInt()
+                    statusText.text = "Downloading ${progress.toInt()}%"
+                }
+            }
+            if (response.exitCode == 0) {
+                "Saved to: ${outDir.absolutePath}"
+            } else {
+                "Failed: ${response.err.takeLast(300)}"
+            }
+        } catch (e: Exception) {
+            "Failed: ${e.message}"
+        }
+    }
+
+    // Same format logic as the Python version: cap the height, prefer mp4.
+    private fun buildFormat(quality: String): String {
+        if (quality == "best") return "bv*+ba/b"
+        val h = quality.toInt()
+        return "bv*[height<=$h][ext=mp4]+ba[ext=m4a]/bv*[height<=$h]+ba/b[height<=$h]/b"
+    }
+
+    // Pick up a link shared from another app (e.g. the YouTube app's Share button).
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        urlInput.setText(extractUrl(shared) ?: shared.trim())
+    }
+
+    private fun pasteFromClipboard() {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val text = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (text.isNullOrBlank()) {
+            toast("Clipboard is empty")
+        } else {
+            urlInput.setText(extractUrl(text) ?: text.trim())
+        }
+    }
+
+    private fun extractUrl(text: String): String? =
+        Regex("https?://\\S+").find(text)?.value
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+}
