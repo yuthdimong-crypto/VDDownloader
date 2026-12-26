@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.text.InputType
+import android.view.Gravity
 import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
@@ -75,6 +77,8 @@ class MainActivity : AppCompatActivity() {
 
         maxParallel = prefs.getInt("parallel", 2).coerceIn(1, 5)
 
+        setupMultiLineInput()
+
         pasteBtn.setOnClickListener { pasteFromClipboard() }
 
         downloadBtn.setOnClickListener {
@@ -98,6 +102,19 @@ class MainActivity : AppCompatActivity() {
         refreshParallelUi()
         handleShareIntent(intent)
         initEngine()
+    }
+
+    // ---------- Multi-line link box ----------
+
+    // Makes the link box taller and allows many links (one per line)
+    private fun setupMultiLineInput() {
+        urlInput.inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        urlInput.minLines = 3
+        urlInput.maxLines = 8
+        urlInput.gravity = Gravity.TOP or Gravity.START
+        urlInput.hint = "Paste one or more links here (one per line)"
     }
 
     // ---------- Simultaneous download picker (1 to 5) ----------
@@ -389,19 +406,35 @@ class MainActivity : AppCompatActivity() {
         if (intent?.action != Intent.ACTION_SEND) return
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val urls = extractUrls(shared)
-        urlInput.setText(if (urls.isNotEmpty()) urls.joinToString(" ") else shared)
+        urlInput.setText(if (urls.isNotEmpty()) urls.joinToString("\n") else shared)
     }
 
+    // Adds links from the clipboard on new lines, keeping links already in the box
     private fun pasteFromClipboard() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: ""
-        val urls = extractUrls(text)
-        if (urls.isNotEmpty()) {
-            urlInput.setText(urls.joinToString(" "))
-            toast("${urls.size} link(s) detected")
-        } else {
+        val found = extractUrls(text)
+        if (found.isEmpty()) {
             toast("No link found in clipboard")
+            return
         }
+
+        val current = urlInput.text.toString().trim()
+        val existing = extractUrls(current)
+        val newOnes = found.filter { it !in existing }
+        if (newOnes.isEmpty()) {
+            toast("This link is already in the box")
+            return
+        }
+
+        val merged = if (current.isEmpty()) {
+            newOnes.joinToString("\n")
+        } else {
+            current + "\n" + newOnes.joinToString("\n")
+        }
+        urlInput.setText(merged)
+        urlInput.setSelection(merged.length)
+        toast("${newOnes.size} link(s) added")
     }
 
     // Finds every http(s) link in the text, without duplicates
