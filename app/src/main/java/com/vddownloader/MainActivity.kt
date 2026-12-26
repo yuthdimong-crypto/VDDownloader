@@ -49,8 +49,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var urlInput: EditText
     private lateinit var pasteBtn: Button
-    private lateinit var downloadBtn: Button
-    private lateinit var clearBtn: Button
+    private lateinit var downloadBtn: Button   // one button: Paste -> Download -> Clear
     private lateinit var btn4k: Button
     private lateinit var btn1080: Button
     private lateinit var btn720: Button
@@ -67,6 +66,12 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("vd_settings", Context.MODE_PRIVATE) }
 
     private var engineReady = false
+
+    // True while downloads or an update are running
+    private var busy = false
+
+    // True after a download batch has finished; the button then shows Clear
+    private var finished = false
 
     // How many videos download at the same time (1 to 5, chosen by the user)
     private var maxParallel = 2
@@ -97,22 +102,15 @@ class MainActivity : AppCompatActivity() {
 
         maxParallel = prefs.getInt("parallel", 2).coerceIn(1, 5)
 
-        hideBrandHeader()
         limitWidthForTablets()
+        hideBrandHeader()
         setupMultiLineInput()
-        addClearButton()
+        setupLinkWatcher()
         tuneLinkRow()
         addResultsBox()
 
         pasteBtn.setOnClickListener { pasteFromClipboard() }
-
-        downloadBtn.setOnClickListener {
-            when (mode) {
-                "auto" -> startDownload("best", false)
-                "mp3" -> startDownload("best", true)
-                else -> startDownload(mode, false)
-            }
-        }
+        downloadBtn.setOnClickListener { onActionClick() }
 
         btn4k.setOnClickListener { selectMode("2160") }
         btn1080.setOnClickListener { selectMode("1080") }
@@ -125,6 +123,7 @@ class MainActivity : AppCompatActivity() {
         setAlert(false)
         refreshQualityUi()
         refreshParallelUi()
+        refreshActionButton()
         handleShareIntent(intent)
         initEngine()
     }
@@ -136,19 +135,18 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Hide the logo and app name at the top ----------
 
-    // Finds the logo inside the layout and hides the whole header row it belongs to,
-    // so everything below moves up
     private fun hideBrandHeader() {
+        // Root of the layout is the ScrollView; its first child holds all the content
         val scrollView = (findViewById<View>(android.R.id.content) as ViewGroup).getChildAt(0) as? ViewGroup
-            ?: return
-        val content = scrollView.getChildAt(0) as? ViewGroup ?: return
+        val content = scrollView?.getChildAt(0) as? ViewGroup ?: return
         val logo = findFirstImageView(content) ?: return
 
-        var header: View = logo
-        while (header.parent is View && header.parent !== content) {
-            header = header.parent as View
+        // Walk up from the logo to the direct child of the content, and hide that row
+        var child: View = logo
+        while (child.parent != content) {
+            child = child.parent as? View ?: return
         }
-        header.visibility = View.GONE
+        child.visibility = View.GONE
     }
 
     private fun findFirstImageView(group: ViewGroup): ImageView? {
@@ -163,7 +161,70 @@ class MainActivity : AppCompatActivity() {
         return null
     }
 
-    // ---------- Link row: wider and taller link box, small buttons on the right ----------
+    // ---------- One button inside the link box: Paste -> Download -> Clear ----------
+
+    private fun onActionClick() {
+        when {
+            finished -> clearAll()
+            urlInput.text.toString().isNotBlank() -> startDownloadFromMode()
+            else -> pasteFromClipboard()
+        }
+    }
+
+    private fun startDownloadFromMode() {
+        when (mode) {
+            "auto" -> startDownload("best", false)
+            "mp3" -> startDownload("best", true)
+            else -> startDownload(mode, false)
+        }
+    }
+
+    // Shows Paste when the box is empty, Download when it has a link, Clear after a finished batch
+    private fun refreshActionButton() {
+        val hasText = urlInput.text.toString().isNotBlank()
+        val label: String
+        val tint: Int
+        when {
+            finished -> {
+                label = "✕ Clear"
+                tint = Color.parseColor("#111827")
+            }
+            hasText -> {
+                label = "Download"
+                tint = ContextCompat.getColor(this, R.color.accent)
+            }
+            else -> {
+                label = "Paste"
+                tint = ContextCompat.getColor(this, R.color.accent)
+            }
+        }
+        downloadBtn.text = label
+        downloadBtn.backgroundTintList = ColorStateList.valueOf(tint)
+        downloadBtn.isEnabled = finished || (!busy && (!hasText || engineReady))
+    }
+
+    // Typing or pasting a new link after a finished batch goes back to the Download state
+    private fun setupLinkWatcher() {
+        urlInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!busy) finished = false
+                refreshActionButton()
+            }
+        })
+    }
+
+    // Clear: empties the link box and removes the result rows
+    private fun clearAll() {
+        finished = false
+        resultsBox.removeAllViews()
+        rows.clear()
+        urlInput.setText("")
+        refreshActionButton()
+    }
+
+    // ---------- Link box: wider link box, small button on the right ----------
 
     private fun tuneLinkRow() {
         val density = resources.displayMetrics.density
@@ -178,25 +239,23 @@ class MainActivity : AppCompatActivity() {
             urlInput.layoutParams = inputLp
         }
 
-        // Small buttons that sit tight on the right side
-        for (button in listOf(downloadBtn, clearBtn)) {
-            button.minWidth = 0
-            button.minHeight = 0
-            button.textSize = 12f
-            button.setPadding(
-                (8 * density).toInt(),
-                (4 * density).toInt(),
-                (8 * density).toInt(),
-                (4 * density).toInt()
-            )
-            val lp = (button.layoutParams as? LinearLayout.LayoutParams)
-                ?: LinearLayout.LayoutParams(0, 0)
-            lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
-            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            lp.weight = 0f
-            lp.leftMargin = (3 * density).toInt()
-            button.layoutParams = lp
-        }
+        // Small button that sits tight on the right side
+        downloadBtn.minWidth = 0
+        downloadBtn.minHeight = 0
+        downloadBtn.textSize = 13f
+        downloadBtn.setPadding(
+            (12 * density).toInt(),
+            (6 * density).toInt(),
+            (12 * density).toInt(),
+            (6 * density).toInt()
+        )
+        val lp = (downloadBtn.layoutParams as? LinearLayout.LayoutParams)
+            ?: LinearLayout.LayoutParams(0, 0)
+        lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+        lp.weight = 0f
+        lp.leftMargin = (3 * density).toInt()
+        downloadBtn.layoutParams = lp
         row.requestLayout()
     }
 
@@ -258,39 +317,6 @@ class MainActivity : AppCompatActivity() {
         rows.getOrNull(index)?.bar?.progress = percent
     }
 
-    // ---------- Clear Link button (appears only when the box has a link) ----------
-
-    private fun addClearButton() {
-        val density = resources.displayMetrics.density
-        clearBtn = Button(this).apply {
-            text = "✕ Clear Link"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#111827"))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                leftMargin = (3 * density).toInt()
-            }
-            visibility = View.GONE
-            setOnClickListener {
-                urlInput.setText("")
-            }
-        }
-        val parent = downloadBtn.parent as ViewGroup
-        parent.addView(clearBtn, parent.indexOfChild(downloadBtn) + 1)
-
-        // Show Clear Link only when the box has text, hide it when empty
-        urlInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                clearBtn.visibility = if (s.isNullOrBlank()) View.GONE else View.VISIBLE
-            }
-        })
-    }
-
     // ---------- Phone and tablet layout ----------
 
     // On tablets the content is centred and kept at most 600dp wide.
@@ -301,7 +327,6 @@ class MainActivity : AppCompatActivity() {
         val screenWidthPx = resources.displayMetrics.widthPixels
         if (screenWidthPx <= maxWidthPx) return
 
-        // Root of the layout is the ScrollView; its first child holds all the content
         val scrollView = (findViewById<View>(android.R.id.content) as ViewGroup).getChildAt(0) as? ViewGroup
         val content = scrollView?.getChildAt(0) ?: return
         val lp = content.layoutParams
@@ -334,14 +359,14 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Multi-line link box ----------
 
-    // Makes the link box taller and allows many links (one per line)
+    // Makes the link box allow many links (one per line)
     private fun setupMultiLineInput() {
         urlInput.inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        urlInput.minLines = 4
+        urlInput.minLines = 1
         urlInput.maxLines = 10
-        urlInput.gravity = Gravity.TOP or Gravity.START
+        urlInput.gravity = Gravity.CENTER_VERTICAL or Gravity.START
         urlInput.hint = "Paste one or more links here (one per line)"
     }
 
@@ -474,12 +499,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Enables or disables the quality buttons and the action button together
     private fun setDownloadButtonsEnabled(enabled: Boolean) {
-        downloadBtn.isEnabled = enabled
+        busy = !enabled
         btn4k.isEnabled = enabled
         btn1080.isEnabled = enabled
         btn720.isEnabled = enabled
         btnMp3.isEnabled = enabled
+        refreshActionButton()
     }
 
     // ---------- Multiple download ----------
@@ -496,11 +523,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         setDownloadButtonsEnabled(false)
+        finished = false
         resetRows(urls)
 
         lifecycleScope.launch {
             val total = urls.size
-            var finished = 0
             var failed = 0
             val semaphore = Semaphore(maxParallel)
 
@@ -517,7 +544,6 @@ class MainActivity : AppCompatActivity() {
                             }
                             // Counters and rows are only changed on the main thread
                             withContext(Dispatchers.Main) {
-                                finished++
                                 if (result.startsWith("Failed")) {
                                     failed++
                                     setRowText(index, "✕ ${result.take(90)}", Color.parseColor("#E53935"))
@@ -537,6 +563,8 @@ class MainActivity : AppCompatActivity() {
                 if (failed == 0) "All $total download(s) saved to Gallery"
                 else "Done: ${total - failed} ok, $failed failed"
             )
+            // Batch finished: the action button now shows Clear
+            finished = true
             setDownloadButtonsEnabled(true)
         }
     }
