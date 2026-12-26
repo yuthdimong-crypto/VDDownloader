@@ -10,7 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +20,7 @@ import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -43,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var urlInput: EditText
     private lateinit var pasteBtn: Button
     private lateinit var downloadBtn: Button
+    private lateinit var clearBtn: Button
     private lateinit var btn4k: Button
     private lateinit var btn1080: Button
     private lateinit var btn720: Button
@@ -84,6 +88,7 @@ class MainActivity : AppCompatActivity() {
 
         limitWidthForTablets()
         setupMultiLineInput()
+        addClearButton()
 
         pasteBtn.setOnClickListener { pasteFromClipboard() }
 
@@ -108,6 +113,41 @@ class MainActivity : AppCompatActivity() {
         refreshParallelUi()
         handleShareIntent(intent)
         initEngine()
+    }
+
+    // ---------- Clear Link button (appears only when the box has a link) ----------
+
+    private fun addClearButton() {
+        val density = resources.displayMetrics.density
+        clearBtn = Button(this).apply {
+            text = "✕ Clear Link"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#111827"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftMargin = (8 * density).toInt()
+            }
+            visibility = View.GONE
+            setOnClickListener {
+                urlInput.setText("")
+                statusText.text = "Link cleared"
+            }
+        }
+        val parent = downloadBtn.parent as ViewGroup
+        parent.addView(clearBtn, parent.indexOfChild(downloadBtn) + 1)
+
+        // Show Clear Link only when the box has text, hide it when empty
+        urlInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                clearBtn.visibility = if (s.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
+        })
     }
 
     // ---------- Phone and tablet layout ----------
