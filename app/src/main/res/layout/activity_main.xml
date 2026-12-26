@@ -137,6 +137,15 @@
             android:text="Auto update"
             android:textAllCaps="false"
             android:textColor="@color/accent" />
+            <TextView
+        android:id="@+id/versionText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp" />
             <Button
         android:id="@+id/parallelBtn"
         android:layout_width="wrap_content"
