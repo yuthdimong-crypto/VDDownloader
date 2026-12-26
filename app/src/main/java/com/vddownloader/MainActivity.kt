@@ -27,6 +27,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.yausername.ffmpeg.FFmpeg
@@ -57,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updateBtn: Button
     private lateinit var versionText: TextView
     private lateinit var parallelBtn: Button
+    private lateinit var settingsBtn: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
     private lateinit var resultsBox: LinearLayout
@@ -80,6 +83,12 @@ class MainActivity : AppCompatActivity() {
     private var mode = "auto"
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Apply Dark mode before the screen is drawn
+        val darkOn = getSharedPreferences("vd_settings", Context.MODE_PRIVATE).getBoolean("dark", false)
+        AppCompatDelegate.setDefaultNightMode(
+            if (darkOn) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
+
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -93,6 +102,7 @@ class MainActivity : AppCompatActivity() {
         updateBtn = findViewById(R.id.updateBtn)
         versionText = findViewById(R.id.versionText)
         parallelBtn = findViewById(R.id.parallelBtn)
+        settingsBtn = findViewById(R.id.settingsBtn)
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
 
@@ -111,6 +121,7 @@ class MainActivity : AppCompatActivity() {
 
         pasteBtn.setOnClickListener { pasteFromClipboard() }
         downloadBtn.setOnClickListener { onActionClick() }
+        settingsBtn.setOnClickListener { showSettings() }
 
         btn4k.setOnClickListener { selectMode("2160") }
         btn1080.setOnClickListener { selectMode("1080") }
@@ -131,6 +142,46 @@ class MainActivity : AppCompatActivity() {
     // Short messages are shown as toasts, since the status line is hidden
     private fun status(message: String) {
         toast(message)
+    }
+
+    // ---------- Settings (⚙ button) ----------
+
+    // Opens the settings dialog. Dark mode is applied when the dialog closes.
+    private fun showSettings() {
+        val density = resources.displayMetrics.density
+        val padding = (20 * density).toInt()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padding, padding, padding, 0)
+        }
+
+        val darkSwitch = SwitchCompat(this).apply {
+            text = "Dark mode"
+            textSize = 16f
+            isChecked = prefs.getBoolean("dark", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("dark", checked).apply()
+            }
+        }
+        container.addView(darkSwitch)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Settings")
+            .setView(container)
+            .setPositiveButton("Close", null)
+            .create()
+        dialog.setOnDismissListener { applySavedNightMode() }
+        dialog.show()
+    }
+
+    // Switches the app theme to match the saved Dark mode setting
+    private fun applySavedNightMode() {
+        val wantDark = prefs.getBoolean("dark", false)
+        val target = if (wantDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        if (AppCompatDelegate.getDefaultNightMode() != target) {
+            AppCompatDelegate.setDefaultNightMode(target)
+        }
     }
 
     // ---------- Hide the logo and app name at the top ----------
@@ -536,7 +587,11 @@ class MainActivity : AppCompatActivity() {
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
                             withContext(Dispatchers.Main) {
-                                setRowText(index, "Downloading...", Color.parseColor("#1B1B3A"))
+                                setRowText(
+                                    index,
+                                    "Downloading...",
+                                    ContextCompat.getColor(this@MainActivity, R.color.text_dark)
+                                )
                             }
                             val tempDir = File(cacheDir, "dl_${System.nanoTime()}").apply { mkdirs() }
                             val result = runDownload(url, quality, audioOnly, tempDir) { percent ->
