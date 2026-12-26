@@ -2,10 +2,14 @@ package com.vddownloader
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.os.Environment
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
@@ -20,6 +24,7 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -172,26 +177,27 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val outDir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir
+        // Download into a private temp folder first, then copy into the Gallery
+        val tempDir = File(cacheDir, "dl_${System.currentTimeMillis()}").apply { mkdirs() }
         setDownloadButtonsEnabled(false)
         progressBar.progress = 0
         statusText.text = "Downloading (${modeLabel(mode)})..."
 
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runDownload(url, quality, audioOnly, outDir.absolutePath)
+                runDownload(url, quality, audioOnly, tempDir)
             }
             statusText.text = result
             setDownloadButtonsEnabled(true)
         }
     }
 
-    private fun runDownload(url: String, quality: String, audioOnly: Boolean, outDirPath: String): String {
+    private fun runDownload(url: String, quality: String, audioOnly: Boolean, tempDir: File): String {
         return try {
             val request = YoutubeDLRequest(url)
             request.addOption("--no-playlist")
             request.addOption("--no-warnings")
-            request.addOption("-o", "$outDirPath/%(title).150B [%(id)s].%(ext)s")
+            request.addOption("-o", "${tempDir.absolutePath}/%(title).150B [%(id)s].%(ext)s")
 
             if (audioOnly) {
                 request.addOption("-f", "ba/b")
@@ -206,13 +212,75 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { progressBar.progress = progress.toInt() }
             }
 
-            if (response.exitCode == 0) {
-                "Done! Saved to: $outDirPath"
+            if (response.exitCode != 0) {
+                return "Failed: ${response.err}"
+            }
+
+            val files = tempDir.listFiles()
+                ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+                ?: emptyList()
+            if (files.isEmpty()) {
+                return "Failed: no file was created"
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                return "Failed: Android 10 or newer is needed to save to Gallery"
+            }
+
+            var saved = 0
+            for (file in files) {
+                if (saveToGallery(file, audioOnly)) saved++
+            }
+
+            if (saved == 0) {
+                "Failed: could not save to Gallery"
             } else {
-                "Failed: ${response.err}"
+                val folder = if (audioOnly) "Music/VDDownloader" else "Movies/VDDownloader"
+                "Done! Saved to $folder"
             }
         } catch (e: Exception) {
             "Failed: ${e.message}"
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    // Copies a finished file into the public Movies or Music folder so Gallery can show it
+    private fun saveToGallery(file: File, audioOnly: Boolean): Boolean {
+        val ext = file.extension.lowercase()
+        val fallbackMime = if (audioOnly) "audio/mpeg" else "video/mp4"
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: fallbackMime
+
+        val collection: Uri
+        val folder: String
+        if (audioOnly) {
+            collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            folder = "Music/VDDownloader"
+        } else {
+            collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            folder = "Movies/VDDownloader"
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+
+        val uri = contentResolver.insert(collection, values) ?: return false
+        return try {
+            val out = contentResolver.openOutputStream(uri) ?: return false
+            out.use { o ->
+                file.inputStream().use { input -> input.copyTo(o) }
+            }
+            val done = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            contentResolver.update(uri, done, null, null)
+            true
+        } catch (e: Exception) {
+            contentResolver.delete(uri, null, null)
+            false
         }
     }
 
