@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btn720: Button
     private lateinit var btnMp3: Button
     private lateinit var updateBtn: Button
+    private lateinit var versionText: TextView
     private lateinit var parallelBtn: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
@@ -55,6 +56,9 @@ class MainActivity : AppCompatActivity() {
 
     // How many videos download at the same time (1 to 5, chosen by the user)
     private var maxParallel = 2
+
+    // Current yt-dlp version (filled in on a background thread)
+    private var ytdlVer = "?"
 
     // "auto" = best up to 4K (default), "2160" / "1080" / "720" = manual video, "mp3" = audio only
     private var mode = "auto"
@@ -71,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         btn720 = findViewById(R.id.btn720)
         btnMp3 = findViewById(R.id.btnMp3)
         updateBtn = findViewById(R.id.updateBtn)
+        versionText = findViewById(R.id.versionText)
         parallelBtn = findViewById(R.id.parallelBtn)
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
@@ -102,6 +107,34 @@ class MainActivity : AppCompatActivity() {
         refreshParallelUi()
         handleShareIntent(intent)
         initEngine()
+    }
+
+    // ---------- Version info under the Auto update button ----------
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (e: Exception) {
+        "?"
+    }
+
+    // Reads the yt-dlp version through reflection, so the build never depends on one exact method signature
+    private fun readYtdlVersion(): String = try {
+        val method = YoutubeDL::class.java.getMethod("version", Context::class.java)
+        (method.invoke(YoutubeDL.getInstance(), applicationContext) as? String) ?: "?"
+    } catch (e: Exception) {
+        "?"
+    }
+
+    // Normal: grey "App v1.0 · yt-dlp X".  Alert: red alert line above the same text.
+    private fun showVersionInfo(alertLine: String? = null) {
+        val base = "App v${appVersion()} · yt-dlp $ytdlVer"
+        if (alertLine == null) {
+            versionText.text = base
+            versionText.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        } else {
+            versionText.text = "$alertLine\n$base"
+            versionText.setTextColor(Color.parseColor("#E53935"))
+        }
     }
 
     // ---------- Multi-line link box ----------
@@ -147,6 +180,8 @@ class MainActivity : AppCompatActivity() {
         updateBtn.setTextColor(
             if (on) Color.WHITE else ContextCompat.getColor(this, R.color.accent)
         )
+        // The alert line goes under the button together with the version text
+        showVersionInfo(if (on) "● $label" else null)
     }
 
     // ---------- Quality selection ----------
@@ -180,14 +215,17 @@ class MainActivity : AppCompatActivity() {
     // ---------- Engine & yt-dlp update ----------
 
     // Returns 0 = no new version, 1 = new version installed, 2 = update failed
+    // Runs on a background thread and refreshes the yt-dlp version afterwards
     private fun runYtdlUpdate(): Int {
-        return try {
+        val code = try {
             val status = YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
             val text = status?.toString()?.uppercase() ?: ""
             if (text.contains("DONE")) 1 else 0
         } catch (e: Exception) {
             2
         }
+        ytdlVer = readYtdlVersion()
+        return code
     }
 
     private fun initEngine() {
@@ -205,6 +243,7 @@ class MainActivity : AppCompatActivity() {
                 when (updateCode) {
                     1 -> setAlert(true, "New version")
                     2 -> setAlert(true, "Update failed")
+                    else -> showVersionInfo()
                 }
             } catch (e: Exception) {
                 statusText.text = "Engine failed to start: ${e.message}"
@@ -226,12 +265,18 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val code = withContext(Dispatchers.IO) { runYtdlUpdate() }
             when (code) {
-                1 -> statusText.text = "New yt-dlp version installed"
+                1 -> {
+                    statusText.text = "New yt-dlp version installed"
+                    setAlert(true, "New version")
+                }
                 2 -> {
                     statusText.text = "Update failed, check your internet connection"
                     setAlert(true, "Update failed")
                 }
-                else -> statusText.text = "yt-dlp is already up to date"
+                else -> {
+                    statusText.text = "yt-dlp is already up to date"
+                    showVersionInfo()
+                }
             }
             updateBtn.isEnabled = true
             setDownloadButtonsEnabled(true)
