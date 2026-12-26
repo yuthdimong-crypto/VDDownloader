@@ -43,6 +43,9 @@ import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
+    // One row per download: a label and its own progress bar
+    private class DownloadRow(val label: TextView, val bar: ProgressBar)
+
     private lateinit var urlInput: EditText
     private lateinit var pasteBtn: Button
     private lateinit var downloadBtn: Button
@@ -56,6 +59,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var parallelBtn: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
+    private lateinit var resultsBox: LinearLayout
+
+    private val rows = mutableListOf<DownloadRow>()
 
     private val prefs by lazy { getSharedPreferences("vd_settings", Context.MODE_PRIVATE) }
 
@@ -89,6 +95,7 @@ class MainActivity : AppCompatActivity() {
         limitWidthForTablets()
         setupMultiLineInput()
         addClearButton()
+        addResultsBox()
 
         pasteBtn.setOnClickListener { pasteFromClipboard() }
 
@@ -113,6 +120,62 @@ class MainActivity : AppCompatActivity() {
         refreshParallelUi()
         handleShareIntent(intent)
         initEngine()
+    }
+
+    // ---------- Per-download result rows (one row per link, below the status line) ----------
+
+    private fun addResultsBox() {
+        resultsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val parent = statusText.parent as ViewGroup
+        parent.addView(resultsBox, parent.indexOfChild(statusText) + 1)
+    }
+
+    // Builds one label + progress bar per link, in the order they were pasted
+    private fun resetRows(urls: List<String>) {
+        val density = resources.displayMetrics.density
+        resultsBox.removeAllViews()
+        rows.clear()
+
+        urls.forEachIndexed { index, url ->
+            val label = TextView(this).apply {
+                text = "${index + 1}. ${shortUrl(url)}  —  Waiting"
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_dark))
+                setPadding(0, 0, 0, (4 * density).toInt())
+            }
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = 0
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (6 * density).toInt()
+                ).apply {
+                    bottomMargin = (12 * density).toInt()
+                }
+            }
+            resultsBox.addView(label)
+            resultsBox.addView(bar)
+            rows.add(DownloadRow(label, bar))
+        }
+    }
+
+    private fun shortUrl(url: String): String =
+        if (url.length > 40) url.take(40) + "…" else url
+
+    private fun setRowText(index: Int, text: String, color: Int) {
+        val row = rows.getOrNull(index) ?: return
+        row.label.text = "${index + 1}. ${row.label.text.toString().substringAfter(". ").substringBefore("  —")}  —  $text"
+        row.label.setTextColor(color)
+    }
+
+    private fun setRowProgress(index: Int, percent: Int) {
+        rows.getOrNull(index)?.bar?.progress = percent
     }
 
     // ---------- Clear Link button (appears only when the box has a link) ----------
@@ -175,14 +238,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun appVersion(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
-    } catch (e: Exception) {
-        "?"
-    }
-
-    // Reads the yt-dlp version through reflection, so the build never depends on one exact method signature
-    private fun readYtdlVersion(): String = try {
-        val method = YoutubeDL::class.java.getMethod("version", Context::class.java)
-        (method.invoke(YoutubeDL.getInstance(), applicationContext) as? String) ?: "?"
     } catch (e: Exception) {
         "?"
     }
@@ -366,6 +421,7 @@ class MainActivity : AppCompatActivity() {
         setDownloadButtonsEnabled(false)
         progressBar.progress = 0
         statusText.text = "Starting ${urls.size} download(s), $maxParallel at a time..."
+        resetRows(urls)
 
         lifecycleScope.launch {
             val total = urls.size
@@ -375,19 +431,30 @@ class MainActivity : AppCompatActivity() {
             val semaphore = Semaphore(maxParallel)
 
             coroutineScope {
-                urls.map { url ->
+                urls.mapIndexed { index, url ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
+                            withContext(Dispatchers.Main) {
+                                setRowText(index, "Downloading...", Color.parseColor("#1B1B3A"))
+                            }
                             val tempDir = File(cacheDir, "dl_${System.nanoTime()}").apply { mkdirs() }
-                            val result = runDownload(url, quality, audioOnly, tempDir)
-                            // Counters are only changed on the main thread
+                            val result = runDownload(url, quality, audioOnly, tempDir) { percent ->
+                                runOnUiThread { setRowProgress(index, percent) }
+                            }
+                            // Counters and rows are only changed on the main thread
                             withContext(Dispatchers.Main) {
                                 finished++
                                 if (result.startsWith("Failed")) {
                                     failed++
                                     lastError = result
+                                    setRowText(index, "✕ Failed", Color.parseColor("#E53935"))
+                                    setRowProgress(index, 100)
                                     setAlert(true, "Error")
+                                } else {
+                                    setRowText(index, "✓ Saved to Gallery", Color.parseColor("#16A34A"))
+                                    setRowProgress(index, 100)
                                 }
+                                progressBar.progress = finished * 100 / total
                                 statusText.text = "Finished $finished/$total (failed: $failed)"
                             }
                         }
@@ -404,7 +471,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun runDownload(url: String, quality: String, audioOnly: Boolean, tempDir: File): String {
+    // onProgress is called with a percentage (0 to 100) while the file downloads
+    private fun runDownload(
+        url: String,
+        quality: String,
+        audioOnly: Boolean,
+        tempDir: File,
+        onProgress: (Int) -> Unit
+    ): String {
         return try {
             val request = YoutubeDLRequest(url)
             request.addOption("--no-playlist")
@@ -422,7 +496,7 @@ class MainActivity : AppCompatActivity() {
 
             // Unique process id so several downloads can run at the same time
             val response = YoutubeDL.getInstance().execute(request, tempDir.name) { progress, _, _ ->
-                runOnUiThread { progressBar.progress = progress.toInt() }
+                onProgress(progress.toInt())
             }
 
             if (response.exitCode != 0) {
