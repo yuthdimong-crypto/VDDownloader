@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -23,7 +24,12 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -37,10 +43,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btn720: Button
     private lateinit var btnMp3: Button
     private lateinit var updateBtn: Button
+    private lateinit var parallelBtn: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
 
+    private val prefs by lazy { getSharedPreferences("vd_settings", Context.MODE_PRIVATE) }
+
     private var engineReady = false
+
+    // How many videos download at the same time (1 to 5, chosen by the user)
+    private var maxParallel = 2
 
     // "auto" = best up to 4K (default), "2160" / "1080" / "720" = manual video, "mp3" = audio only
     private var mode = "auto"
@@ -57,8 +69,11 @@ class MainActivity : AppCompatActivity() {
         btn720 = findViewById(R.id.btn720)
         btnMp3 = findViewById(R.id.btnMp3)
         updateBtn = findViewById(R.id.updateBtn)
+        parallelBtn = findViewById(R.id.parallelBtn)
         progressBar = findViewById(R.id.progressBar)
         statusText = findViewById(R.id.statusText)
+
+        maxParallel = prefs.getInt("parallel", 2).coerceIn(1, 5)
 
         pasteBtn.setOnClickListener { pasteFromClipboard() }
 
@@ -75,12 +90,33 @@ class MainActivity : AppCompatActivity() {
         btn720.setOnClickListener { selectMode("720") }
         btnMp3.setOnClickListener { selectMode("mp3") }
         updateBtn.setOnClickListener { manualUpdate() }
+        parallelBtn.setOnClickListener { showParallelPicker() }
 
         setDownloadButtonsEnabled(false)
         setAlert(false)
         refreshQualityUi()
+        refreshParallelUi()
         handleShareIntent(intent)
         initEngine()
+    }
+
+    // ---------- Simultaneous download picker (1 to 5) ----------
+
+    private fun showParallelPicker() {
+        val options = arrayOf("1", "2", "3", "4", "5")
+        AlertDialog.Builder(this)
+            .setTitle("Simultaneous downloads (1 to 5)")
+            .setItems(options) { _, which ->
+                maxParallel = which + 1
+                prefs.edit().putInt("parallel", maxParallel).apply()
+                refreshParallelUi()
+                statusText.text = "Simultaneous downloads: $maxParallel"
+            }
+            .show()
+    }
+
+    private fun refreshParallelUi() {
+        parallelBtn.text = "Simultaneous: $maxParallel"
     }
 
     // ---------- Alert badge on Auto update button ----------
@@ -193,32 +229,55 @@ class MainActivity : AppCompatActivity() {
         btnMp3.isEnabled = enabled
     }
 
-    // ---------- Download ----------
+    // ---------- Multiple download ----------
 
     private fun startDownload(quality: String, audioOnly: Boolean) {
         if (!engineReady) {
             toast("Engine is still starting, please wait")
             return
         }
-        val url = extractUrl(urlInput.text.toString())
-        if (url == null) {
-            toast("Please paste a valid link")
+        val urls = extractUrls(urlInput.text.toString())
+        if (urls.isEmpty()) {
+            toast("Please paste at least one valid link")
             return
         }
 
-        // Download into a private temp folder first, then copy into the Gallery
-        val tempDir = File(cacheDir, "dl_${System.currentTimeMillis()}").apply { mkdirs() }
         setDownloadButtonsEnabled(false)
         progressBar.progress = 0
-        statusText.text = "Downloading (${modeLabel(mode)})..."
+        statusText.text = "Starting ${urls.size} download(s), $maxParallel at a time..."
 
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runDownload(url, quality, audioOnly, tempDir)
+            val total = urls.size
+            var finished = 0
+            var failed = 0
+            var lastError = ""
+            val semaphore = Semaphore(maxParallel)
+
+            coroutineScope {
+                urls.map { url ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            val tempDir = File(cacheDir, "dl_${System.nanoTime()}").apply { mkdirs() }
+                            val result = runDownload(url, quality, audioOnly, tempDir)
+                            // Counters are only changed on the main thread
+                            withContext(Dispatchers.Main) {
+                                finished++
+                                if (result.startsWith("Failed")) {
+                                    failed++
+                                    lastError = result
+                                    setAlert(true, "Error")
+                                }
+                                statusText.text = "Finished $finished/$total (failed: $failed)"
+                            }
+                        }
+                    }
+                }.awaitAll()
             }
-            statusText.text = result
-            if (result.startsWith("Failed")) {
-                setAlert(true, "Error")
+
+            statusText.text = if (failed == 0) {
+                "All $total download(s) saved to Gallery"
+            } else {
+                "Finished: ${total - failed} ok, $failed failed. Last error: $lastError"
             }
             setDownloadButtonsEnabled(true)
         }
@@ -240,7 +299,8 @@ class MainActivity : AppCompatActivity() {
                 request.addOption("--merge-output-format", "mp4")
             }
 
-            val response = YoutubeDL.getInstance().execute(request, null) { progress, _, _ ->
+            // Unique process id so several downloads can run at the same time
+            val response = YoutubeDL.getInstance().execute(request, tempDir.name) { progress, _, _ ->
                 runOnUiThread { progressBar.progress = progress.toInt() }
             }
 
@@ -328,23 +388,25 @@ class MainActivity : AppCompatActivity() {
     private fun handleShareIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        urlInput.setText(extractUrl(shared) ?: shared)
+        val urls = extractUrls(shared)
+        urlInput.setText(if (urls.isNotEmpty()) urls.joinToString(" ") else shared)
     }
 
     private fun pasteFromClipboard() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: ""
-        val url = extractUrl(text)
-        if (url != null) {
-            urlInput.setText(url)
-            toast("Link detected")
+        val urls = extractUrls(text)
+        if (urls.isNotEmpty()) {
+            urlInput.setText(urls.joinToString(" "))
+            toast("${urls.size} link(s) detected")
         } else {
             toast("No link found in clipboard")
         }
     }
 
-    private fun extractUrl(text: String): String? =
-        Regex("""https?://\S+""").find(text)?.value
+    // Finds every http(s) link in the text, without duplicates
+    private fun extractUrls(text: String): List<String> =
+        Regex("""https?://\S+""").findAll(text).map { it.value }.distinct().toList()
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
