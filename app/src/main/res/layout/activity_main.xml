@@ -1,298 +1,723 @@
-<?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/app_bg"
-    android:fillViewport="true">
+package com.vddownloader
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.ContentValues
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.MimeTypeMap
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.io.File
 
-        <!-- Header: logo + app name (hidden in code) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+class MainActivity : AppCompatActivity() {
 
-            <ImageView
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:background="@color/accent"
-                android:contentDescription="VD Downloader logo"
-                android:padding="8dp"
-                android:src="@drawable/ic_logo_foreground" />
+    // One row per download: a label and its own progress bar
+    private class DownloadRow(val label: TextView, val bar: ProgressBar)
 
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:orientation="vertical">
+    private lateinit var urlInput: EditText
+    private lateinit var pasteBtn: Button
+    private lateinit var downloadBtn: Button   // one button: Paste -> Download -> Clear
+    private lateinit var btn4k: Button
+    private lateinit var btn1080: Button
+    private lateinit var btn720: Button
+    private lateinit var btnMp3: Button
+    private lateinit var updateBtn: Button
+    private lateinit var versionText: TextView
+    private lateinit var parallelBtn: Button
+    private lateinit var progressBar: ProgressBar
+    private lateinit var statusText: TextView
+    private lateinit var resultsBox: LinearLayout
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="VDDOWNLOADER"
-                    android:textColor="@color/text_dark"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
+    private val rows = mutableListOf<DownloadRow>()
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Video &amp; Media Downloader"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
-        </LinearLayout>
+    private val prefs by lazy { getSharedPreferences("vd_settings", Context.MODE_PRIVATE) }
 
-        <!-- Title -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:gravity="center"
-            android:text="VDDOWNLOADER"
-            android:textColor="@color/accent"
-            android:textSize="30sp"
-            android:textStyle="bold" />
+    private var engineReady = false
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="All-in-One Video Downloader"
-            android:textColor="@color/text_dark"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+    // True while downloads or an update are running
+    private var busy = false
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:text="Download videos, audio, and reels in HD up to 4K, 1080p, 720p. Fast, free, and no watermark."
-            android:textColor="@color/text_secondary"
-            android:textSize="14sp" />
+    // True after a download batch has finished; the button then shows Clear
+    private var finished = false
 
-        <!-- Link input pill: one button on the right that changes Paste -> Download -> Clear -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:background="@drawable/bg_pill"
-            android:gravity="center_vertical"
-            android:minHeight="64dp"
-            android:orientation="horizontal"
-            android:paddingStart="18dp"
-            android:paddingEnd="6dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp">
+    // How many videos download at the same time (1 to 5, chosen by the user)
+    private var maxParallel = 2
 
-            <EditText
-                android:id="@+id/urlInput"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@null"
-                android:hint="Paste video URL or search link here..."
-                android:inputType="textUri"
-                android:singleLine="true"
-                android:textColor="@color/text_dark"
-                android:textColorHint="@color/text_secondary"
-                android:textSize="14sp" />
+    // "auto" = best up to 4K (default), "2160" / "1080" / "720" = manual video, "mp3" = audio only
+    private var mode = "auto"
 
-            <Button
-                android:id="@+id/downloadBtn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:backgroundTint="@color/accent"
-                android:enabled="false"
-                android:text="Paste"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textStyle="bold" />
-        </LinearLayout>
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
 
-        <!-- Clipboard button -->
-        <Button
-            android:id="@+id/pasteBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="12dp"
-            android:backgroundTint="@color/card_bg"
-            android:text="Detect Link from Clipboard"
-            android:textAllCaps="false"
-            android:textColor="@color/text_secondary" />
+        urlInput = findViewById(R.id.urlInput)
+        pasteBtn = findViewById(R.id.pasteBtn)
+        downloadBtn = findViewById(R.id.downloadBtn)
+        btn4k = findViewById(R.id.btn4k)
+        btn1080 = findViewById(R.id.btn1080)
+        btn720 = findViewById(R.id.btn720)
+        btnMp3 = findViewById(R.id.btnMp3)
+        updateBtn = findViewById(R.id.updateBtn)
+        versionText = findViewById(R.id.versionText)
+        parallelBtn = findViewById(R.id.parallelBtn)
+        progressBar = findViewById(R.id.progressBar)
+        statusText = findViewById(R.id.statusText)
 
-        <Button
-            android:id="@+id/updateBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
-            android:backgroundTint="@color/card_bg"
-            android:text="Auto update"
-            android:textAllCaps="false"
-            android:textColor="@color/accent" />
+        // Hide the overall progress bar and the summary line; each link has its own row instead
+        progressBar.visibility = View.GONE
+        statusText.visibility = View.GONE
 
-        <TextView
-            android:id="@+id/versionText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="4dp"
-            android:gravity="center"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
+        maxParallel = prefs.getInt("parallel", 2).coerceIn(1, 5)
 
-        <Button
-            android:id="@+id/parallelBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
-            android:backgroundTint="@color/card_bg"
-            android:text="Simultaneous: 2"
-            android:textAllCaps="false"
-            android:textColor="@color/text_dark" />
+        limitWidthForTablets()
+        hideBrandHeader()
+        setupMultiLineInput()
+        setupLinkWatcher()
+        tuneLinkRow()
+        addResultsBox()
 
-        <!-- Quality card -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="16dp">
+        pasteBtn.setOnClickListener { pasteFromClipboard() }
+        downloadBtn.setOnClickListener { onActionClick() }
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Select Quality"
-                android:textColor="@color/text_dark"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+        btn4k.setOnClickListener { selectMode("2160") }
+        btn1080.setOnClickListener { selectMode("1080") }
+        btn720.setOnClickListener { selectMode("720") }
+        btnMp3.setOnClickListener { selectMode("mp3") }
+        updateBtn.setOnClickListener { manualUpdate() }
+        parallelBtn.setOnClickListener { showParallelPicker() }
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="horizontal">
+        setDownloadButtonsEnabled(false)
+        setAlert(false)
+        refreshQualityUi()
+        refreshParallelUi()
+        refreshActionButton()
+        handleShareIntent(intent)
+        initEngine()
+    }
 
-                <Button
-                    android:id="@+id/btn4k"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:backgroundTint="@color/app_bg"
-                    android:enabled="false"
-                    android:minHeight="0dp"
-                    android:minWidth="0dp"
-                    android:padding="4dp"
-                    android:text="4K&#10;Download"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_dark"
-                    android:textSize="12sp" />
+    // Short messages are shown as toasts, since the status line is hidden
+    private fun status(message: String) {
+        toast(message)
+    }
 
-                <Button
-                    android:id="@+id/btn1080"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="@color/app_bg"
-                    android:enabled="false"
-                    android:minHeight="0dp"
-                    android:minWidth="0dp"
-                    android:padding="4dp"
-                    android:text="1080p HD&#10;Download"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_dark"
-                    android:textSize="12sp" />
+    // ---------- Hide the logo and app name at the top ----------
 
-                <Button
-                    android:id="@+id/btn720"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="@color/app_bg"
-                    android:enabled="false"
-                    android:minHeight="0dp"
-                    android:minWidth="0dp"
-                    android:padding="4dp"
-                    android:text="720p&#10;Download"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_dark"
-                    android:textSize="12sp" />
+    private fun hideBrandHeader() {
+        // Root of the layout is the ScrollView; its first child holds all the content
+        val scrollView = (findViewById<View>(android.R.id.content) as ViewGroup).getChildAt(0) as? ViewGroup
+        val content = scrollView?.getChildAt(0) as? ViewGroup ?: return
+        val logo = findFirstImageView(content) ?: return
 
-                <Button
-                    android:id="@+id/btnMp3"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="@color/app_bg"
-                    android:enabled="false"
-                    android:minHeight="0dp"
-                    android:minWidth="0dp"
-                    android:padding="4dp"
-                    android:text="MP3 Audio&#10;Download"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_dark"
-                    android:textSize="12sp" />
-            </LinearLayout>
-        </LinearLayout>
+        // Walk up from the logo to the direct child of the content, and hide that row
+        var child: View = logo
+        while (child.parent != content) {
+            child = child.parent as? View ?: return
+        }
+        child.visibility = View.GONE
+    }
 
-        <!-- Supported platforms card -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="16dp">
+    private fun findFirstImageView(group: ViewGroup): ImageView? {
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child is ImageView) return child
+            if (child is ViewGroup) {
+                val found = findFirstImageView(child)
+                if (found != null) return found
+            }
+        }
+        return null
+    }
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Supported Platforms"
-                android:textColor="@color/text_dark"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+    // ---------- One button inside the link box: Paste -> Download -> Clear ----------
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="TikTok, Instagram, X (Twitter), Facebook, YouTube, Vimeo, Pinterest, and more"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
-        </LinearLayout>
+    private fun onActionClick() {
+        when {
+            finished -> clearAll()
+            urlInput.text.toString().isNotBlank() -> startDownloadFromMode()
+            else -> pasteFromClipboard()
+        }
+    }
 
-        <!-- Progress and status (both hidden in code; each link has its own row) -->
-        <ProgressBar
-            android:id="@+id/progressBar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:max="100"
-            android:progress="0" />
+    private fun startDownloadFromMode() {
+        when (mode) {
+            "auto" -> startDownload("best", false)
+            "mp3" -> startDownload("best", true)
+            else -> startDownload(mode, false)
+        }
+    }
 
-        <TextView
-            android:id="@+id/statusText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Starting..."
-            android:textColor="@color/text_secondary" />
+    // Shows Paste when the box is empty, Download when it has a link, Clear after a finished batch
+    private fun refreshActionButton() {
+        val hasText = urlInput.text.toString().isNotBlank()
+        val label: String
+        val tint: Int
+        when {
+            finished -> {
+                label = "✕ Clear"
+                tint = Color.parseColor("#111827")
+            }
+            hasText -> {
+                label = "Download"
+                tint = ContextCompat.getColor(this, R.color.accent)
+            }
+            else -> {
+                label = "Paste"
+                tint = ContextCompat.getColor(this, R.color.accent)
+            }
+        }
+        downloadBtn.text = label
+        downloadBtn.backgroundTintList = ColorStateList.valueOf(tint)
+        downloadBtn.isEnabled = finished || (!busy && (!hasText || engineReady))
+    }
 
-    </LinearLayout>
-</ScrollView>
+    // Typing or pasting a new link after a finished batch goes back to the Download state
+    private fun setupLinkWatcher() {
+        urlInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!busy) finished = false
+                refreshActionButton()
+            }
+        })
+    }
+
+    // Clear: empties the link box and removes the result rows
+    private fun clearAll() {
+        finished = false
+        resultsBox.removeAllViews()
+        rows.clear()
+        urlInput.setText("")
+        refreshActionButton()
+    }
+
+    // ---------- Link box: wider link box, small button on the right ----------
+
+    private fun tuneLinkRow() {
+        val density = resources.displayMetrics.density
+        val row = downloadBtn.parent as? LinearLayout ?: return
+
+        // The link box takes all the free width
+        val inputLp = urlInput.layoutParams as? LinearLayout.LayoutParams
+        if (inputLp != null) {
+            inputLp.width = 0
+            inputLp.weight = 1f
+            inputLp.rightMargin = (2 * density).toInt()
+            urlInput.layoutParams = inputLp
+        }
+
+        // Small button that sits tight on the right side
+        downloadBtn.minWidth = 0
+        downloadBtn.minHeight = 0
+        downloadBtn.textSize = 13f
+        downloadBtn.setPadding(
+            (12 * density).toInt(),
+            (6 * density).toInt(),
+            (12 * density).toInt(),
+            (6 * density).toInt()
+        )
+        val lp = (downloadBtn.layoutParams as? LinearLayout.LayoutParams)
+            ?: LinearLayout.LayoutParams(0, 0)
+        lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+        lp.weight = 0f
+        lp.leftMargin = (3 * density).toInt()
+        downloadBtn.layoutParams = lp
+        row.requestLayout()
+    }
+
+    // ---------- Per-download result rows (one row per link) ----------
+
+    private fun addResultsBox() {
+        resultsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val parent = progressBar.parent as ViewGroup
+        parent.addView(resultsBox, parent.indexOfChild(progressBar) + 1)
+    }
+
+    // Builds one label + progress bar per link, in the order they were pasted
+    private fun resetRows(urls: List<String>) {
+        val density = resources.displayMetrics.density
+        resultsBox.removeAllViews()
+        rows.clear()
+
+        urls.forEachIndexed { index, url ->
+            val label = TextView(this).apply {
+                text = "${index + 1}. ${shortUrl(url)}  —  Waiting"
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_dark))
+                setPadding(0, 0, 0, (4 * density).toInt())
+            }
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = 0
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    (6 * density).toInt()
+                ).apply {
+                    bottomMargin = (12 * density).toInt()
+                }
+            }
+            resultsBox.addView(label)
+            resultsBox.addView(bar)
+            rows.add(DownloadRow(label, bar))
+        }
+    }
+
+    private fun shortUrl(url: String): String =
+        if (url.length > 40) url.take(40) + "…" else url
+
+    // Keeps the "N. link" part and replaces the status after the dash
+    private fun setRowText(index: Int, text: String, color: Int) {
+        val row = rows.getOrNull(index) ?: return
+        val urlPart = row.label.text.toString().substringBefore("  —")
+        row.label.text = "$urlPart  —  $text"
+        row.label.setTextColor(color)
+    }
+
+    private fun setRowProgress(index: Int, percent: Int) {
+        rows.getOrNull(index)?.bar?.progress = percent
+    }
+
+    // ---------- Phone and tablet layout ----------
+
+    // On tablets the content is centred and kept at most 600dp wide.
+    // On phones the screen is narrower than 600dp, so nothing changes.
+    private fun limitWidthForTablets() {
+        val density = resources.displayMetrics.density
+        val maxWidthPx = (600 * density).toInt()
+        val screenWidthPx = resources.displayMetrics.widthPixels
+        if (screenWidthPx <= maxWidthPx) return
+
+        val scrollView = (findViewById<View>(android.R.id.content) as ViewGroup).getChildAt(0) as? ViewGroup
+        val content = scrollView?.getChildAt(0) ?: return
+        val lp = content.layoutParams
+        if (lp is FrameLayout.LayoutParams) {
+            lp.width = maxWidthPx
+            lp.gravity = Gravity.CENTER_HORIZONTAL
+            content.layoutParams = lp
+        }
+    }
+
+    // ---------- Version info under the Auto update button ----------
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (e: Exception) {
+        "?"
+    }
+
+    // Normal: grey "App v1.0.x".  Alert: red alert line above the same text.
+    private fun showVersionInfo(alertLine: String? = null) {
+        val base = "App v${appVersion()}"
+        if (alertLine == null) {
+            versionText.text = base
+            versionText.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        } else {
+            versionText.text = "$alertLine\n$base"
+            versionText.setTextColor(Color.parseColor("#E53935"))
+        }
+    }
+
+    // ---------- Multi-line link box ----------
+
+    // Makes the link box allow many links (one per line)
+    private fun setupMultiLineInput() {
+        urlInput.inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        urlInput.minLines = 1
+        urlInput.maxLines = 10
+        urlInput.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        urlInput.hint = "Paste one or more links here (one per line)"
+    }
+
+    // ---------- Simultaneous download picker (1 to 5) ----------
+
+    private fun showParallelPicker() {
+        val options = arrayOf("1", "2", "3", "4", "5")
+        AlertDialog.Builder(this)
+            .setTitle("Simultaneous downloads (1 to 5)")
+            .setItems(options) { _, which ->
+                maxParallel = which + 1
+                prefs.edit().putInt("parallel", maxParallel).apply()
+                refreshParallelUi()
+                status("Simultaneous downloads: $maxParallel")
+            }
+            .show()
+    }
+
+    private fun refreshParallelUi() {
+        parallelBtn.text = "Simultaneous: $maxParallel"
+    }
+
+    // ---------- Alert badge on Auto update button ----------
+
+    // Red = something needs attention (new version, error). Tapping the button clears it.
+    private fun setAlert(on: Boolean, label: String = "Auto update") {
+        updateBtn.text = if (on) "$label ●" else "Auto update"
+        updateBtn.backgroundTintList = ColorStateList.valueOf(
+            if (on) Color.parseColor("#E53935") else ContextCompat.getColor(this, R.color.card_bg)
+        )
+        updateBtn.setTextColor(
+            if (on) Color.WHITE else ContextCompat.getColor(this, R.color.accent)
+        )
+        // The alert line goes under the button together with the version text
+        showVersionInfo(if (on) "● $label" else null)
+    }
+
+    // ---------- Quality selection ----------
+
+    private fun selectMode(newMode: String) {
+        // Tapping the selected quality again goes back to Auto
+        mode = if (mode == newMode) "auto" else newMode
+        refreshQualityUi()
+        status("Quality: ${modeLabel(mode)}")
+    }
+
+    private fun modeLabel(m: String): String = when (m) {
+        "auto" -> "Auto (best up to 4K)"
+        "2160" -> "4K (2160p)"
+        "1080" -> "1080p HD"
+        "720" -> "720p"
+        else -> "MP3 Audio"
+    }
+
+    private fun refreshQualityUi() {
+        val pairs = listOf("2160" to btn4k, "1080" to btn1080, "720" to btn720, "mp3" to btnMp3)
+        for ((value, button) in pairs) {
+            val selected = value == mode
+            val bg = if (selected) R.color.accent else R.color.card_bg
+            val fg = if (selected) R.color.card_bg else R.color.text_dark
+            button.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, bg))
+            button.setTextColor(ContextCompat.getColor(this, fg))
+        }
+    }
+
+    // ---------- Engine & yt-dlp update ----------
+
+    // Returns 0 = no new version, 1 = new version installed, 2 = update failed
+    private fun runYtdlUpdate(): Int {
+        return try {
+            val status = YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
+            val text = status?.toString()?.uppercase() ?: ""
+            if (text.contains("DONE")) 1 else 0
+        } catch (e: Exception) {
+            2
+        }
+    }
+
+    private fun initEngine() {
+        lifecycleScope.launch {
+            try {
+                val updateCode = withContext(Dispatchers.IO) {
+                    YoutubeDL.getInstance().init(applicationContext)
+                    FFmpeg.getInstance().init(applicationContext)
+                    // Auto update yt-dlp at startup
+                    runYtdlUpdate()
+                }
+                engineReady = true
+                setDownloadButtonsEnabled(true)
+                when (updateCode) {
+                    1 -> setAlert(true, "New version")
+                    2 -> setAlert(true, "Update failed")
+                    else -> showVersionInfo()
+                }
+            } catch (e: Exception) {
+                status("Engine failed to start: ${e.message}")
+                setAlert(true, "Error")
+            }
+        }
+    }
+
+    private fun manualUpdate() {
+        if (!engineReady) {
+            toast("Engine is still starting, please wait")
+            return
+        }
+        setAlert(false)
+        setDownloadButtonsEnabled(false)
+        updateBtn.isEnabled = false
+        status("Updating yt-dlp...")
+
+        lifecycleScope.launch {
+            val code = withContext(Dispatchers.IO) { runYtdlUpdate() }
+            when (code) {
+                1 -> {
+                    status("New yt-dlp version installed")
+                    setAlert(true, "New version")
+                }
+                2 -> {
+                    status("Update failed, check your internet connection")
+                    setAlert(true, "Update failed")
+                }
+                else -> {
+                    status("yt-dlp is already up to date")
+                    showVersionInfo()
+                }
+            }
+            updateBtn.isEnabled = true
+            setDownloadButtonsEnabled(true)
+        }
+    }
+
+    // Enables or disables the quality buttons and the action button together
+    private fun setDownloadButtonsEnabled(enabled: Boolean) {
+        busy = !enabled
+        btn4k.isEnabled = enabled
+        btn1080.isEnabled = enabled
+        btn720.isEnabled = enabled
+        btnMp3.isEnabled = enabled
+        refreshActionButton()
+    }
+
+    // ---------- Multiple download ----------
+
+    private fun startDownload(quality: String, audioOnly: Boolean) {
+        if (!engineReady) {
+            toast("Engine is still starting, please wait")
+            return
+        }
+        val urls = extractUrls(urlInput.text.toString())
+        if (urls.isEmpty()) {
+            toast("Please paste at least one valid link")
+            return
+        }
+
+        setDownloadButtonsEnabled(false)
+        finished = false
+        resetRows(urls)
+
+        lifecycleScope.launch {
+            val total = urls.size
+            var failed = 0
+            val semaphore = Semaphore(maxParallel)
+
+            coroutineScope {
+                urls.mapIndexed { index, url ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            withContext(Dispatchers.Main) {
+                                setRowText(index, "Downloading...", Color.parseColor("#1B1B3A"))
+                            }
+                            val tempDir = File(cacheDir, "dl_${System.nanoTime()}").apply { mkdirs() }
+                            val result = runDownload(url, quality, audioOnly, tempDir) { percent ->
+                                runOnUiThread { setRowProgress(index, percent) }
+                            }
+                            // Counters and rows are only changed on the main thread
+                            withContext(Dispatchers.Main) {
+                                if (result.startsWith("Failed")) {
+                                    failed++
+                                    setRowText(index, "✕ ${result.take(90)}", Color.parseColor("#E53935"))
+                                    setRowProgress(index, 100)
+                                    setAlert(true, "Error")
+                                } else {
+                                    setRowText(index, "✓ Saved to Gallery", Color.parseColor("#16A34A"))
+                                    setRowProgress(index, 100)
+                                }
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            toast(
+                if (failed == 0) "All $total download(s) saved to Gallery"
+                else "Done: ${total - failed} ok, $failed failed"
+            )
+            // Batch finished: the action button now shows Clear
+            finished = true
+            setDownloadButtonsEnabled(true)
+        }
+    }
+
+    // onProgress is called with a percentage (0 to 100) while the file downloads
+    private fun runDownload(
+        url: String,
+        quality: String,
+        audioOnly: Boolean,
+        tempDir: File,
+        onProgress: (Int) -> Unit
+    ): String {
+        return try {
+            val request = YoutubeDLRequest(url)
+            request.addOption("--no-playlist")
+            request.addOption("--no-warnings")
+            request.addOption("-o", "${tempDir.absolutePath}/%(title).150B [%(id)s].%(ext)s")
+
+            if (audioOnly) {
+                request.addOption("-f", "ba/b")
+                request.addOption("-x")
+                request.addOption("--audio-format", "mp3")
+            } else {
+                request.addOption("-f", buildFormat(quality))
+                request.addOption("--merge-output-format", "mp4")
+            }
+
+            // Unique process id so several downloads can run at the same time
+            val response = YoutubeDL.getInstance().execute(request, tempDir.name) { progress, _, _ ->
+                onProgress(progress.toInt())
+            }
+
+            if (response.exitCode != 0) {
+                return "Failed: ${response.err}"
+            }
+
+            val files = tempDir.listFiles()
+                ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+                ?: emptyList()
+            if (files.isEmpty()) {
+                return "Failed: no file was created"
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                return "Failed: Android 10 or newer is needed to save to Gallery"
+            }
+
+            var saved = 0
+            for (file in files) {
+                if (saveToGallery(file, audioOnly)) saved++
+            }
+
+            if (saved == 0) {
+                "Failed: could not save to Gallery"
+            } else {
+                val folder = if (audioOnly) "Music/VDDownloader" else "Movies/VDDownloader"
+                "Done! Saved to $folder"
+            }
+        } catch (e: Exception) {
+            "Failed: ${e.message}"
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    // Copies a finished file into the public Movies or Music folder so Gallery can show it
+    private fun saveToGallery(file: File, audioOnly: Boolean): Boolean {
+        val ext = file.extension.lowercase()
+        val fallbackMime = if (audioOnly) "audio/mpeg" else "video/mp4"
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: fallbackMime
+
+        val collection: Uri
+        val folder: String
+        if (audioOnly) {
+            collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            folder = "Music/VDDownloader"
+        } else {
+            collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            folder = "Movies/VDDownloader"
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+
+        val uri = contentResolver.insert(collection, values) ?: return false
+        return try {
+            val out = contentResolver.openOutputStream(uri) ?: return false
+            out.use { o ->
+                file.inputStream().use { input -> input.copyTo(o) }
+            }
+            val done = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            contentResolver.update(uri, done, null, null)
+            true
+        } catch (e: Exception) {
+            contentResolver.delete(uri, null, null)
+            false
+        }
+    }
+
+    private fun buildFormat(quality: String): String =
+        if (quality == "best") {
+            "bv*+ba/b"
+        } else {
+            "bv*[height<=$quality][ext=mp4]+ba[ext=m4a]/bv*[height<=$quality]+ba/b[height<=$quality]/b"
+        }
+
+    // ---------- Link helpers ----------
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        val urls = extractUrls(shared)
+        urlInput.setText(if (urls.isNotEmpty()) urls.joinToString("\n") else shared)
+    }
+
+    // Adds links from the clipboard on new lines, keeping links already in the box
+    private fun pasteFromClipboard() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: ""
+        val found = extractUrls(text)
+        if (found.isEmpty()) {
+            toast("No link found in clipboard")
+            return
+        }
+
+        val current = urlInput.text.toString().trim()
+        val existing = extractUrls(current)
+        val newOnes = found.filter { it !in existing }
+        if (newOnes.isEmpty()) {
+            toast("This link is already in the box")
+            return
+        }
+
+        val merged = if (current.isEmpty()) {
+            newOnes.joinToString("\n")
+        } else {
+            current + "\n" + newOnes.joinToString("\n")
+        }
+        urlInput.setText(merged)
+        urlInput.setSelection(merged.length)
+        toast("${newOnes.size} link(s) added")
+    }
+
+    // Finds every http(s) link in the text, without duplicates
+    private fun extractUrls(text: String): List<String> =
+        Regex("""https?://\S+""").findAll(text).map { it.value }.distinct().toList()
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+}
