@@ -132,7 +132,7 @@ class MainActivity : AppCompatActivity() {
         toast(message)
     }
 
-    // ---------- Link row: wider link box, smaller buttons pushed to the right ----------
+    // ---------- Link row: wider and taller link box, small buttons on the right ----------
 
     private fun tuneLinkRow() {
         val density = resources.displayMetrics.density
@@ -143,27 +143,27 @@ class MainActivity : AppCompatActivity() {
         if (inputLp != null) {
             inputLp.width = 0
             inputLp.weight = 1f
-            inputLp.rightMargin = (4 * density).toInt()
+            inputLp.rightMargin = (2 * density).toInt()
             urlInput.layoutParams = inputLp
         }
 
-        // Smaller buttons that sit tight on the right side
+        // Small buttons that sit tight on the right side
         for (button in listOf(downloadBtn, clearBtn)) {
             button.minWidth = 0
             button.minHeight = 0
-            button.textSize = 13f
+            button.textSize = 12f
             button.setPadding(
-                (10 * density).toInt(),
-                (5 * density).toInt(),
-                (10 * density).toInt(),
-                (5 * density).toInt()
+                (8 * density).toInt(),
+                (4 * density).toInt(),
+                (8 * density).toInt(),
+                (4 * density).toInt()
             )
             val lp = (button.layoutParams as? LinearLayout.LayoutParams)
                 ?: LinearLayout.LayoutParams(0, 0)
             lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
             lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
             lp.weight = 0f
-            lp.leftMargin = (4 * density).toInt()
+            lp.leftMargin = (3 * density).toInt()
             button.layoutParams = lp
         }
         row.requestLayout()
@@ -240,7 +240,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                leftMargin = (4 * density).toInt()
+                leftMargin = (3 * density).toInt()
             }
             visibility = View.GONE
             setOnClickListener {
@@ -308,8 +308,8 @@ class MainActivity : AppCompatActivity() {
         urlInput.inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        urlInput.minLines = 3
-        urlInput.maxLines = 8
+        urlInput.minLines = 4
+        urlInput.maxLines = 10
         urlInput.gravity = Gravity.TOP or Gravity.START
         urlInput.hint = "Paste one or more links here (one per line)"
     }
