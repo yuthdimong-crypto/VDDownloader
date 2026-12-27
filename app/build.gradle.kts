@@ -19,6 +19,18 @@ android {
         versionName = "1.0.$buildNumber"
     }
 
+        signingConfigs {
+        getByName("debug") {
+            val keyFile = System.getenv("KEYSTORE_FILE")
+            if (keyFile != null) {
+                storeFile = file(keyFile)
+                storeType = "PKCS12"
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "vd"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+        }
     buildTypes {
         release {
             isMinifyEnabled = false
