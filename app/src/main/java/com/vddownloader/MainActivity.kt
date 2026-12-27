@@ -166,6 +166,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         container.addView(darkSwitch)
+                AppUpdater.addButton(this, container)
 
         val dialog = AlertDialog.Builder(this)
             .setTitle("Settings")
