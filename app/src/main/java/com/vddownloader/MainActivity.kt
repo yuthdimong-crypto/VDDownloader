@@ -580,9 +580,13 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Multiple download ----------
 
-    private fun startDownload(quality: String, audioOnly: Boolean) {
+        private fun startDownload(quality: String, audioOnly: Boolean) {
         if (!engineReady) {
             toast("Engine is still starting, please wait")
+            return
+        }
+        if (DownloadService.active) {
+            toast("A download is already running")
             return
         }
         val urls = extractUrls(urlInput.text.toString())
@@ -594,42 +598,51 @@ class MainActivity : AppCompatActivity() {
         setDownloadButtonsEnabled(false)
         finished = false
         resetRows(urls)
+        DownloadService.begin(this, urls.size)
 
-        lifecycleScope.launch {
+        DownloadService.scope.launch {
             val total = urls.size
             var failed = 0
             val semaphore = Semaphore(maxParallel)
 
-            coroutineScope {
-                urls.mapIndexed { index, url ->
-                    async(Dispatchers.IO) {
-                        semaphore.withPermit {
-                            withContext(Dispatchers.Main) {
-                                setRowText(
-                                    index,
-                                    "Downloading...",
-                                    ContextCompat.getColor(this@MainActivity, R.color.text_dark)
-                                )
-                            }
-                            val tempDir = File(cacheDir, "dl_${System.nanoTime()}").apply { mkdirs() }
-                            val result = runDownload(url, quality, audioOnly, tempDir) { percent ->
-                                runOnUiThread { setRowProgress(index, percent) }
-                            }
-                            // Counters and rows are only changed on the main thread
-                            withContext(Dispatchers.Main) {
-                                if (result.startsWith("Failed")) {
-                                    failed++
-                                    setRowText(index, "✕ ${result.take(90)}", Color.parseColor("#E53935"))
-                                    setRowProgress(index, 100)
-                                    setAlert(true, "Error")
-                                } else {
-                                    setRowText(index, "✓ Saved to Gallery", Color.parseColor("#16A34A"))
-                                    setRowProgress(index, 100)
+            try {
+                coroutineScope {
+                    urls.mapIndexed { index, url ->
+                        async(Dispatchers.IO) {
+                            semaphore.withPermit {
+                                withContext(Dispatchers.Main) {
+                                    setRowText(
+                                        index,
+                                        "Downloading...",
+                                        ContextCompat.getColor(this@MainActivity, R.color.text_dark)
+                                    )
+                                }
+                                val tempDir = File(cacheDir, "dl_${System.nanoTime()}").apply { mkdirs() }
+                                val result = runDownload(url, quality, audioOnly, tempDir) { percent ->
+                                    runOnUiThread {
+                                        setRowProgress(index, percent)
+                                        DownloadService.progress(index, percent)
+                                    }
+                                }
+                                // Counters and rows are only changed on the main thread
+                                withContext(Dispatchers.Main) {
+                                    if (result.startsWith("Failed")) {
+                                        failed++
+                                        setRowText(index, "✕ ${result.take(90)}", Color.parseColor("#E53935"))
+                                        setRowProgress(index, 100)
+                                        setAlert(true, "Error")
+                                    } else {
+                                        setRowText(index, "✓ Saved to Gallery", Color.parseColor("#16A34A"))
+                                        setRowProgress(index, 100)
+                                    }
+                                    DownloadService.itemDone(index)
                                 }
                             }
                         }
-                    }
-                }.awaitAll()
+                    }.awaitAll()
+                }
+            } finally {
+                DownloadService.finish(failed)
             }
 
             toast(
@@ -641,7 +654,6 @@ class MainActivity : AppCompatActivity() {
             setDownloadButtonsEnabled(true)
         }
     }
-
     // onProgress is called with a percentage (0 to 100) while the file downloads
     private fun runDownload(
         url: String,
