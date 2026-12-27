@@ -710,7 +710,11 @@ class MainActivity : AppCompatActivity() {
                 "Done! Saved to $folder"
             }
         } catch (e: Exception) {
-            "Failed: ${e.message}"
+                        if (e.message?.contains("No video could be found in this tweet") == true) {
+                "Failed: This X post has no public video"
+            } else {
+                "Failed: ${e.message}"
+            }
         } finally {
             tempDir.deleteRecursively()
         }
