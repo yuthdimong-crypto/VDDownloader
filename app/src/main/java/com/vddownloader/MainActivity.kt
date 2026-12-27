@@ -505,6 +505,7 @@ class MainActivity : AppCompatActivity() {
 
     // Returns 0 = no new version, 1 = new version installed, 2 = update failed
     private fun runYtdlUpdate(): Int {
+                if (DownloadService.active) return 0
         return try {
             val status = YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
             val text = status?.toString()?.uppercase() ?: ""
