@@ -1,0 +1,125 @@
+package com.vddownloader
+
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+// Checks GitHub Releases for a newer APK, downloads it and opens the installer
+object AppUpdater {
+    private const val REPO = "yuthdimong-crypto/VDDownloader"
+
+    fun addButton(activity: AppCompatActivity, container: LinearLayout) {
+        val button = Button(activity).apply { text = "Check for update" }
+        button.setOnClickListener { check(activity, button) }
+        container.addView(button)
+    }
+
+    private fun check(activity: AppCompatActivity, button: Button) {
+        button.isEnabled = false
+        button.text = "Checking..."
+        activity.lifecycleScope.launch {
+            try {
+                val json = withContext(Dispatchers.IO) { fetchLatest() }
+                val tag = json.getString("tag_name")
+                val latest = tag.substringAfterLast('.').toInt()
+                val name = activity.packageManager
+                    .getPackageInfo(activity.packageName, 0).versionName ?: ""
+                val current = name.substringAfterLast('.').toIntOrNull() ?: 0
+
+                if (latest > current) {
+                    val url = json.getJSONArray("assets")
+                        .getJSONObject(0).getString("browser_download_url")
+                    AlertDialog.Builder(activity)
+                        .setTitle("New version $tag")
+                        .setMessage("Download and install now?")
+                        .setPositiveButton("Update") { _, _ -> download(activity, url, tag) }
+                        .setNegativeButton("Later", null)
+                        .show()
+                } else {
+                    toast(activity, "You have the latest version")
+                }
+            } catch (e: Exception) {
+                toast(activity, "Update check failed")
+            } finally {
+                button.isEnabled = true
+                button.text = "Check for update"
+            }
+        }
+    }
+
+    private fun fetchLatest(): JSONObject {
+        val address = "https://api.github.com/repos/$REPO/releases/latest"
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        try {
+            return JSONObject(connection.inputStream.bufferedReader().readText())
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun download(activity: AppCompatActivity, url: String, tag: String) {
+        val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle("VD Downloader $tag")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(
+                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+            )
+            .setDestinationInExternalFilesDir(
+                activity, Environment.DIRECTORY_DOWNLOADS, "VDDownloader-$tag.apk"
+            )
+        val id = manager.enqueue(request)
+        toast(activity, "Downloading update...")
+
+        activity.lifecycleScope.launch {
+            while (true) {
+                delay(1000)
+                var status = DownloadManager.STATUS_FAILED
+                manager.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+                    if (c.moveToFirst()) {
+                        status = c.getInt(
+                            c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                        )
+                    }
+                }
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    install(activity, manager, id)
+                    break
+                }
+                if (status == DownloadManager.STATUS_FAILED) {
+                    toast(activity, "Update download failed")
+                    break
+                }
+            }
+        }
+    }
+
+    private fun install(activity: AppCompatActivity, manager: DownloadManager, id: Long) {
+        val uri = manager.getUriForDownloadedFile(id) ?: return
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        activity.startActivity(intent)
+    }
+
+    private fun toast(context: Context, message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+}
