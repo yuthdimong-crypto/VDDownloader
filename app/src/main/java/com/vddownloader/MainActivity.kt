@@ -118,7 +118,8 @@ class MainActivity : AppCompatActivity() {
         setupLinkWatcher()
         tuneLinkRow()
         addResultsBox()
-
+        
+        PreviewCard(this, urlInput) { engineReady }
         pasteBtn.setOnClickListener { pasteFromClipboard() }
         downloadBtn.setOnClickListener { onActionClick() }
         settingsBtn.setOnClickListener { showSettings() }
