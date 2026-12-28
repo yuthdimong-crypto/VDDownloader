@@ -292,7 +292,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="TikTok, Instagram, X (Twitter), Facebook, YouTube, Vimeo, Pinterest, rednote, and more"
+                android:text="TikTok, Instagram, X (Twitter), Facebook, YouTube, Vimeo, Pinterest, rednote, Bilibili, Weibo, and more"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
