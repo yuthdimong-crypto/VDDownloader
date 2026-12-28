@@ -721,6 +721,8 @@ class MainActivity : AppCompatActivity() {
                 "Failed: This X post has no public video"
                                         } else if (e.message?.contains("tiktok") == true && e.message?.contains("/photo/") == true) {
                 "Failed: TikTok photo posts are not supported"
+                                        } else if (e.message?.contains("Unsupported URL") == true && e.message?.contains("kuaishou.com") == true) {
+                "Failed: Kuaishou is not supported yet"
             } else {
                 "Failed: ${e.message}"
             }
