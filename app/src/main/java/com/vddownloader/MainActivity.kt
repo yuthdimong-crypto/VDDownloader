@@ -149,38 +149,13 @@ class MainActivity : AppCompatActivity() {
     // ---------- Settings (⚙ button) ----------
 
     // Opens the settings dialog. Dark mode is applied when the dialog closes.
-    private fun showSettings() {
-        val density = resources.displayMetrics.density
-        val padding = (20 * density).toInt()
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(padding, padding, padding, 0)
-        }
-
-        val darkSwitch = SwitchCompat(this).apply {
-            text = "Dark mode"
-            textSize = 16f
-            isChecked = prefs.getBoolean("dark", false)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("dark", checked).apply()
-            }
-        }
-        container.addView(darkSwitch)
-                AppUpdater.addButton(this, container)
-        container.addView(Button(this).apply {
-            text = "Updated engine"
-            setOnClickListener { if (updateBtn.isEnabled) manualUpdate() }
-        })
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Settings")
-            .setView(container)
-            .setPositiveButton("Close", null)
-            .create()
-        dialog.setOnDismissListener { applySavedNightMode() }
-        dialog.show()
+        private fun showSettings() {
+        SettingsScreen(
+            this, prefs,
+            { if (updateBtn.isEnabled) manualUpdate() },
+            { applySavedNightMode() }
+        ).show()
     }
-
     // Switches the app theme to match the saved Dark mode setting
     private fun applySavedNightMode() {
         val wantDark = prefs.getBoolean("dark", false)
