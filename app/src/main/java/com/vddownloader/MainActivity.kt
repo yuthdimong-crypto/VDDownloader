@@ -129,6 +129,7 @@ class MainActivity : AppCompatActivity() {
         btn720.setOnClickListener { selectMode("720") }
         btnMp3.setOnClickListener { selectMode("mp3") }
         updateBtn.setOnClickListener { manualUpdate() }
+        updateBtn.visibility = View.GONE
         parallelBtn.setOnClickListener { showParallelPicker() }
 
         setDownloadButtonsEnabled(false)
@@ -167,7 +168,10 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(darkSwitch)
                 AppUpdater.addButton(this, container)
-
+        container.addView(Button(this).apply {
+            text = "Updated engine"
+            setOnClickListener { if (updateBtn.isEnabled) manualUpdate() }
+        })
         val dialog = AlertDialog.Builder(this)
             .setTitle("Settings")
             .setView(container)
