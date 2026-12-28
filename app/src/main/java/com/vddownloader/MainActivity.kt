@@ -712,6 +712,8 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
                         if (e.message?.contains("No video could be found in this tweet") == true) {
                 "Failed: This X post has no public video"
+                                        } else if (e.message?.contains("tiktok") == true && e.message?.contains("/photo/") == true) {
+                "Failed: TikTok photo posts are not supported"
             } else {
                 "Failed: ${e.message}"
             }
