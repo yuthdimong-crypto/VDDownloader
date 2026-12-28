@@ -723,6 +723,8 @@ class MainActivity : AppCompatActivity() {
                 "Failed: TikTok photo posts are not supported"
                                         } else if (e.message?.contains("Unsupported URL") == true && e.message?.contains("kuaishou.com") == true) {
                 "Failed: Kuaishou is not supported yet"
+                                        } else if (e.message?.contains("[Douyin]") == true && e.message?.contains("Fresh cookies") == true) {
+                "Failed: Douyin is not supported yet"
             } else {
                 "Failed: ${e.message}"
             }
