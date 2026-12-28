@@ -158,7 +158,13 @@ class PreviewCard(
 
             Info(name, line, loadImage(picture))
         } catch (e: Exception) {
-            null
+                        val rednote = Regex("""https://www\.rednote\.com/(discovery/item|explore)/\S+""")
+                .find(e.message ?: "")?.value
+            if (rednote != null && !url.contains("xiaohongshu.com")) {
+                fetch(rednote.replace("www.rednote.com", "www.xiaohongshu.com"))
+            } else {
+                null
+            }
         }
     }
 
