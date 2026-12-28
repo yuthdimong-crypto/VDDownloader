@@ -710,6 +710,13 @@ class MainActivity : AppCompatActivity() {
                 "Done! Saved to $folder"
             }
         } catch (e: Exception) {
+                        // rednote.com is not known to yt-dlp yet, so retry with the old domain
+            val rednote = Regex("""https://www\.rednote\.com/(discovery/item|explore)/\S+""")
+                .find(e.message ?: "")?.value
+            if (rednote != null && !url.contains("xiaohongshu.com")) {
+                val fixed = rednote.replace("www.rednote.com", "www.xiaohongshu.com")
+                return runDownload(fixed, quality, audioOnly, tempDir, onProgress)
+            }
                         if (e.message?.contains("No video could be found in this tweet") == true) {
                 "Failed: This X post has no public video"
                                         } else if (e.message?.contains("tiktok") == true && e.message?.contains("/photo/") == true) {
