@@ -99,6 +99,7 @@ class SettingsScreen(
         symbol.text = icon
         symbol.textSize = 22f
         symbol.setTextColor(purple)
+        symbol.paint.isFakeBoldText = true
         line.addView(symbol, LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val texts = LinearLayout(activity)
