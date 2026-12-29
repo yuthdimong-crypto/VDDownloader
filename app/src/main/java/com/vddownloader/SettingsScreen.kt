@@ -48,27 +48,56 @@ class SettingsScreen(
             darkSwitch.toggle()
         })
 
-                list.addView(row("⚙\uFE0E", "Updated engine", "Refresh yt-dlp", null) {
+        list.addView(row("⚙\uFE0E", "Updated engine", "Refresh yt-dlp", null) {
             updateEngine()
         })
 
         // The update check lives in AppUpdater; its own button stays off screen
         val hidden = LinearLayout(activity)
         AppUpdater.addButton(activity, hidden)
-            // Calls onFound only when GitHub has a newer version
-    fun findNewer(activity: AppCompatActivity, onFound: (String) -> Unit) {
-        activity.lifecycleScope.launch {
-            try {
-                val tag = withContext(Dispatchers.IO) { fetchLatest() }.getString("tag_name")
-                val name = activity.packageManager
-                    .getPackageInfo(activity.packageName, 0).versionName ?: ""
-                val current = name.substringAfterLast('.').toIntOrNull() ?: 0
-                if (tag.substringAfterLast('.').toInt() > current) onFound(tag)
-            } catch (e: Exception) {
-                // No internet: show no pill
-            }
+        val updateRow = row("↓", "Check for update", "Get the newest app version", null) {
+            val button = hidden.getChildAt(0)
+            if (button.isEnabled) button.performClick()
         }
-    }
+        list.addView(updateRow)
+
+        // Takes the row's place only while a newer version exists
+        val pill = TextView(activity)
+        pill.textSize = 18f
+        pill.gravity = Gravity.CENTER
+        pill.setTextColor(android.graphics.Color.WHITE)
+        pill.setTypeface(null, android.graphics.Typeface.BOLD)
+        pill.setPadding(dp(16), dp(12), dp(16), dp(12))
+        val shape = android.graphics.drawable.GradientDrawable()
+        shape.setColor(purple)
+        shape.cornerRadius = dp(50).toFloat()
+        pill.background = shape
+        pill.setOnClickListener { updateRow.performClick() }
+
+        val caption = TextView(activity)
+        caption.text = "New version Available"
+        caption.textSize = 14f
+        caption.gravity = Gravity.CENTER
+        caption.setPadding(0, dp(4), 0, 0)
+        caption.setTextColor(
+            if (prefs.getBoolean("dark", false)) android.graphics.Color.WHITE
+            else android.graphics.Color.BLACK
+        )
+
+        val newBox = LinearLayout(activity)
+        newBox.orientation = LinearLayout.VERTICAL
+        newBox.setPadding(dp(24), dp(8), dp(24), dp(8))
+        newBox.addView(pill)
+        newBox.addView(caption)
+        newBox.visibility = View.GONE
+        list.addView(newBox)
+
+        AppUpdater.findNewer(activity) { tag ->
+            pill.text = tag
+            updateRow.visibility = View.GONE
+            newBox.visibility = View.VISIBLE
+        }
+
         list.addView(row("ⓘ", "About", "Version $version, share app", null) {
             showAbout()
         })
