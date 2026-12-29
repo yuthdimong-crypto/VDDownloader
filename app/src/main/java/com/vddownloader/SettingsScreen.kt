@@ -48,6 +48,10 @@ class SettingsScreen(
             darkSwitch.toggle()
         })
 
+                list.addView(row("⚙\uFE0E", "Updated engine", "Refresh yt-dlp", null) {
+            updateEngine()
+        })
+
         // The update check lives in AppUpdater; its own button stays off screen
         val hidden = LinearLayout(activity)
         AppUpdater.addButton(activity, hidden)
@@ -55,11 +59,6 @@ class SettingsScreen(
             val button = hidden.getChildAt(0)
             if (button.isEnabled) button.performClick()
         })
-
-        list.addView(row("⚙\uFE0E", "Updated engine", "Refresh yt-dlp", null) {
-            updateEngine()
-        })
-
         list.addView(row("ⓘ", "About", "Version $version, share app", null) {
             showAbout()
         })
