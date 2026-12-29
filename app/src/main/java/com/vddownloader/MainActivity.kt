@@ -123,6 +123,10 @@ class MainActivity : AppCompatActivity() {
         pasteBtn.setOnClickListener { pasteFromClipboard() }
         downloadBtn.setOnClickListener { onActionClick() }
         settingsBtn.setOnClickListener { showSettings() }
+                if (prefs.getBoolean("reopen_settings", false)) {
+            prefs.edit().remove("reopen_settings").apply()
+            settingsBtn.post { showSettings() }
+                }
 
         btn4k.setOnClickListener { selectMode("2160") }
         btn1080.setOnClickListener { selectMode("1080") }
