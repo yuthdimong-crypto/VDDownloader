@@ -29,6 +29,20 @@ object AppUpdater {
         container.addView(button)
     }
 
+        // Calls onFound only when GitHub has a newer version
+    fun findNewer(activity: AppCompatActivity, onFound: (String) -> Unit) {
+        activity.lifecycleScope.launch {
+            try {
+                val tag = withContext(Dispatchers.IO) { fetchLatest() }.getString("tag_name")
+                val name = activity.packageManager
+                    .getPackageInfo(activity.packageName, 0).versionName ?: ""
+                val current = name.substringAfterLast('.').toIntOrNull() ?: 0
+                if (tag.substringAfterLast('.').toInt() > current) onFound(tag)
+            } catch (e: Exception) {
+                // No internet: show no pill
+            }
+        }
+    }
     private fun check(activity: AppCompatActivity, button: Button) {
         button.isEnabled = false
         button.text = "Checking..."
