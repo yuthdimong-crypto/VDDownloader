@@ -35,10 +35,13 @@ class SettingsScreen(
         list.orientation = LinearLayout.VERTICAL
         list.setPadding(0, dp(8), 0, 0)
 
+        lateinit var dialog: AlertDialog
         val darkSwitch = SwitchCompat(activity)
         darkSwitch.isChecked = prefs.getBoolean("dark", false)
         darkSwitch.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("dark", checked).apply()
+            prefs.edit().putBoolean("dark", checked)
+                .putBoolean("reopen_settings", true).apply()
+            dialog.dismiss()
         }
         // \uFE0E asks for the plain symbol, which can take a color
         list.addView(row("☾", "Dark mode", "Use a dark theme", darkSwitch) {
@@ -67,7 +70,7 @@ class SettingsScreen(
         val heading = SpannableString("Settings")
         heading.setSpan(ForegroundColorSpan(purple), 0, heading.length, 0)
 
-        val dialog = AlertDialog.Builder(activity)
+        dialog = AlertDialog.Builder(activity)
             .setTitle(heading)
             .setView(scroll)
             .setPositiveButton("Close", null)
