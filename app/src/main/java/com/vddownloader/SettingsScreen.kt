@@ -55,10 +55,20 @@ class SettingsScreen(
         // The update check lives in AppUpdater; its own button stays off screen
         val hidden = LinearLayout(activity)
         AppUpdater.addButton(activity, hidden)
-        list.addView(row("↓", "Check for update", "Get the newest app version", null) {
-            val button = hidden.getChildAt(0)
-            if (button.isEnabled) button.performClick()
-        })
+            // Calls onFound only when GitHub has a newer version
+    fun findNewer(activity: AppCompatActivity, onFound: (String) -> Unit) {
+        activity.lifecycleScope.launch {
+            try {
+                val tag = withContext(Dispatchers.IO) { fetchLatest() }.getString("tag_name")
+                val name = activity.packageManager
+                    .getPackageInfo(activity.packageName, 0).versionName ?: ""
+                val current = name.substringAfterLast('.').toIntOrNull() ?: 0
+                if (tag.substringAfterLast('.').toInt() > current) onFound(tag)
+            } catch (e: Exception) {
+                // No internet: show no pill
+            }
+        }
+    }
         list.addView(row("ⓘ", "About", "Version $version, share app", null) {
             showAbout()
         })
