@@ -2,6 +2,8 @@ package com.vddownloader
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -12,8 +14,9 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
 
-// The Settings dialog: one row per option, each with an icon and a short description
+// The Settings dialog: one row per option, with purple text and icons
 class SettingsScreen(
     private val activity: AppCompatActivity,
     private val prefs: SharedPreferences,
@@ -22,6 +25,7 @@ class SettingsScreen(
 ) {
     private val density = activity.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
+    private val purple = ContextCompat.getColor(activity, R.color.accent)
 
     private val version: String =
         activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
@@ -36,31 +40,35 @@ class SettingsScreen(
         darkSwitch.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean("dark", checked).apply()
         }
-        list.addView(row("🌙", "Dark mode", "Use a dark theme", darkSwitch) {
+        // \uFE0E asks for the plain symbol, which can take a color
+        list.addView(row("☾", "Dark mode", "Use a dark theme", darkSwitch) {
             darkSwitch.toggle()
         })
 
         // The update check lives in AppUpdater; its own button stays off screen
         val hidden = LinearLayout(activity)
         AppUpdater.addButton(activity, hidden)
-        list.addView(row("⬇️", "Check for update", "Get the newest app version", null) {
+        list.addView(row("↓", "Check for update", "Get the newest app version", null) {
             val button = hidden.getChildAt(0)
             if (button.isEnabled) button.performClick()
         })
 
-        list.addView(row("⚙️", "Updated engine", "Refresh yt-dlp", null) {
+        list.addView(row("⚙\uFE0E", "Updated engine", "Refresh yt-dlp", null) {
             updateEngine()
         })
 
-        list.addView(row("ℹ️", "About", "Version $version, share app", null) {
+        list.addView(row("ⓘ", "About", "Version $version, share app", null) {
             showAbout()
         })
 
         val scroll = ScrollView(activity)
         scroll.addView(list)
 
+        val heading = SpannableString("Settings")
+        heading.setSpan(ForegroundColorSpan(purple), 0, heading.length, 0)
+
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("Settings")
+            .setTitle(heading)
             .setView(scroll)
             .setPositiveButton("Close", null)
             .create()
@@ -87,7 +95,8 @@ class SettingsScreen(
 
         val symbol = TextView(activity)
         symbol.text = icon
-        symbol.textSize = 20f
+        symbol.textSize = 22f
+        symbol.setTextColor(purple)
         line.addView(symbol, LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val texts = LinearLayout(activity)
@@ -96,12 +105,14 @@ class SettingsScreen(
         val name = TextView(activity)
         name.text = title
         name.textSize = 16f
+        name.setTextColor(purple)
         texts.addView(name)
 
         val info = TextView(activity)
         info.text = subtitle
         info.textSize = 12f
-        info.alpha = 0.6f
+        info.setTextColor(purple)
+        info.alpha = 0.7f
         texts.addView(info)
 
         line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
