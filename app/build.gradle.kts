@@ -16,8 +16,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "1.0.$buildNumber"
-    }
+        versionName = System.getenv("VERSION_NAME") ?: "1.0.$buildNumber"
 
         signingConfigs {
         getByName("debug") {
