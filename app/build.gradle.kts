@@ -17,7 +17,7 @@ android {
         targetSdk = 34
         versionCode = buildNumber
         versionName = System.getenv("VERSION_NAME") ?: "1.0.$buildNumber"
-
+    }
         signingConfigs {
         getByName("debug") {
             val keyFile = System.getenv("KEYSTORE_FILE")
