@@ -76,26 +76,39 @@ class SettingsScreen(
 
         val caption = TextView(activity)
         caption.text = "New version Available"
-        caption.textSize = 14f
+        caption.textSize = 12f
         caption.gravity = Gravity.CENTER
         caption.setPadding(0, dp(4), 0, 0)
-        caption.setTextColor(
-            if (prefs.getBoolean("dark", false)) android.graphics.Color.WHITE
-            else android.graphics.Color.BLACK
-        )
+        caption.setTypeface(null, android.graphics.Typeface.BOLD)
+        caption.setTextColor(android.graphics.Color.parseColor("#F5B800"))
 
+        // The pill is as wide as the words "Updated engine"
+        pill.textSize = 16f
+        val probe = TextView(activity)
+        probe.textSize = 16f
+        val pillWidth = probe.paint.measureText("Updated engine").toInt()
+
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         val newBox = LinearLayout(activity)
         newBox.orientation = LinearLayout.VERTICAL
-        newBox.setPadding(dp(24), dp(8), dp(24), dp(8))
-        newBox.addView(pill)
-        newBox.addView(caption)
+        newBox.gravity = Gravity.CENTER_HORIZONTAL
+        newBox.setPadding(0, dp(8), 0, dp(8))
+        newBox.addView(pill, LinearLayout.LayoutParams(pillWidth, wrap))
+        newBox.addView(caption, LinearLayout.LayoutParams(wrap, wrap))
         newBox.visibility = View.GONE
-        list.addView(newBox)
+        val place = LinearLayout.LayoutParams(wrap, wrap)
+        place.leftMargin = dp(68)
+        list.addView(newBox, place)
 
         AppUpdater.findNewer(activity) { tag ->
             pill.text = tag
             updateRow.visibility = View.GONE
             newBox.visibility = View.VISIBLE
+            val blink = android.view.animation.AlphaAnimation(1f, 0.2f)
+            blink.duration = 600
+            blink.repeatMode = android.view.animation.Animation.REVERSE
+            blink.repeatCount = android.view.animation.Animation.INFINITE
+            caption.startAnimation(blink)
         }
 
         list.addView(row("ⓘ", "About", "Version $version, share app", null) {
