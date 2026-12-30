@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,27 @@ class DownloadService : Service() {
         var active = false
             private set
 
+        // True after the user presses Cancel, until the next batch starts
+        @Volatile
+        var cancelled = false
+            private set
+
+        // Process ids of the downloads in this batch
+        private val running = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+        // Returns false when the batch is cancelled and the download must not start
+        fun register(id: String): Boolean {
+            running[id] = true
+            return !cancelled
+        }
+
+        fun cancel() {
+            cancelled = true
+            for (id in running.keys) {
+                YoutubeDL.getInstance().destroyProcessById(id)
+            }
+        }
+
         private var appContext: Context? = null
         private var instance: DownloadService? = null
         private var percents = IntArray(0)
@@ -42,6 +64,8 @@ class DownloadService : Service() {
         fun begin(activity: Activity, total: Int) {
             appContext = activity.applicationContext
             active = true
+            cancelled = false
+            running.clear()
             percents = IntArray(total)
             doneCount = 0
             lastOverall = -1
@@ -80,7 +104,8 @@ class DownloadService : Service() {
             instance?.shutDown()
 
             val total = percents.size
-            val text = if (failed == 0) "All $total download(s) saved to Gallery"
+            val text = if (cancelled) "Download cancelled"
+            else if (failed == 0) "All $total download(s) saved to Gallery"
             else "Done: ${total - failed} ok, $failed failed"
             val done = builder(context)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
