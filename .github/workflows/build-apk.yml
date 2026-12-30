@@ -32,6 +32,12 @@ jobs:
           test -n "$KEY_B64"
           echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
 
+      # Run 104 is v1.1.0; after 1.1.99 comes 1.2.0; after 1.9.99 comes 2.0.0
+      - name: Set version name
+        run: |
+          N=$((GITHUB_RUN_NUMBER - 4))
+          echo "VERSION_NAME=$((1 + N / 1000)).$((N / 100 % 10)).$((N % 100))" >> "$GITHUB_ENV"
+
       - name: Build debug APK
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.p12
@@ -50,4 +56,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/*.apk VDDownloader.apk
-          gh release create "v1.0.$GITHUB_RUN_NUMBER" VDDownloader.apk --target "$GITHUB_SHA" --title "v1.0.$GITHUB_RUN_NUMBER" --notes "VD Downloader"
+          gh release create "v$VERSION_NAME" VDDownloader.apk --target "$GITHUB_SHA" --title "v$VERSION_NAME" --notes "VD Downloader"
