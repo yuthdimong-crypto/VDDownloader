@@ -201,6 +201,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onActionClick() {
         when {
+            DownloadService.active -> DownloadService.cancel()
             finished -> clearAll()
             urlInput.text.toString().isNotBlank() -> startDownloadFromMode()
             else -> pasteFromClipboard()
@@ -221,6 +222,10 @@ class MainActivity : AppCompatActivity() {
         val label: String
         val tint: Int
         when {
+            DownloadService.active -> {
+                label = "✕ Cancel"
+                tint = Color.parseColor("#E53935")
+            }
             finished -> {
                 label = "✕ Clear"
                 tint = Color.parseColor("#111827")
@@ -236,7 +241,7 @@ class MainActivity : AppCompatActivity() {
         }
         downloadBtn.text = label
         downloadBtn.backgroundTintList = ColorStateList.valueOf(tint)
-        downloadBtn.isEnabled = finished || (!busy && (!hasText || engineReady))
+        downloadBtn.isEnabled = DownloadService.active || finished || (!busy && (!hasText || engineReady))
     }
 
     // Typing or pasting a new link after a finished batch goes back to the Download state
@@ -584,6 +589,7 @@ class MainActivity : AppCompatActivity() {
         finished = false
         resetRows(urls)
         DownloadService.begin(this, urls.size)
+        refreshActionButton()
 
         DownloadService.scope.launch {
             val total = urls.size
@@ -615,7 +621,7 @@ class MainActivity : AppCompatActivity() {
                                         failed++
                                         setRowText(index, "✕ ${result.take(90)}", Color.parseColor("#E53935"))
                                         setRowProgress(index, 100)
-                                        setAlert(true, "Error")
+                                        if (!DownloadService.cancelled) setAlert(true, "Error")
                                     } else {
                                         setRowText(index, "✓ Saved to Gallery", Color.parseColor("#16A34A"))
                                         setRowProgress(index, 100)
@@ -662,10 +668,15 @@ class MainActivity : AppCompatActivity() {
                 request.addOption("--merge-output-format", "mp4")
             }
 
+            // Stop here if Cancel was pressed while this link was waiting
+            if (!DownloadService.register(tempDir.name)) return "Failed: Cancelled"
+
             // Unique process id so several downloads can run at the same time
             val response = YoutubeDL.getInstance().execute(request, tempDir.name) { progress, _, _ ->
                 onProgress(progress.toInt())
             }
+
+            if (DownloadService.cancelled) return "Failed: Cancelled"
 
             if (response.exitCode != 0) {
                 return "Failed: ${response.err}"
@@ -693,6 +704,8 @@ class MainActivity : AppCompatActivity() {
                 "Done! Saved to $folder"
             }
         } catch (e: Exception) {
+            if (DownloadService.cancelled) return "Failed: Cancelled"
+
                         // rednote.com is not known to yt-dlp yet, so retry with the old domain
             val rednote = Regex("""https://www\.rednote\.com/(discovery/item|explore)/\S+""")
                 .find(e.message ?: "")?.value
