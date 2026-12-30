@@ -29,20 +29,26 @@ object AppUpdater {
         container.addView(button)
     }
 
-        // Calls onFound only when GitHub has a newer version
+    // Calls onFound only when GitHub has a newer version
     fun findNewer(activity: AppCompatActivity, onFound: (String) -> Unit) {
         activity.lifecycleScope.launch {
             try {
                 val tag = withContext(Dispatchers.IO) { fetchLatest() }.getString("tag_name")
                 val name = activity.packageManager
                     .getPackageInfo(activity.packageName, 0).versionName ?: ""
-                val current = name.substringAfterLast('.').toIntOrNull() ?: 0
-                if (tag.substringAfterLast('.').toInt() > current) onFound(tag)
+                val current = versionNumber(name)
+                if (versionNumber(tag) > current) onFound(tag)
             } catch (e: Exception) {
                 // No internet: show no pill
             }
         }
     }
+
+    // Turns "v2.0.5" into 2000005, so the whole version is compared, not only the last number
+    private fun versionNumber(version: String): Int =
+        version.removePrefix("v").split('.')
+            .fold(0) { total, part -> total * 1000 + (part.toIntOrNull() ?: 0) }
+
     private fun check(activity: AppCompatActivity, button: Button) {
         button.isEnabled = false
         button.text = "Checking..."
@@ -50,10 +56,10 @@ object AppUpdater {
             try {
                 val json = withContext(Dispatchers.IO) { fetchLatest() }
                 val tag = json.getString("tag_name")
-                val latest = tag.substringAfterLast('.').toInt()
+                val latest = versionNumber(tag)
                 val name = activity.packageManager
                     .getPackageInfo(activity.packageName, 0).versionName ?: ""
-                val current = name.substringAfterLast('.').toIntOrNull() ?: 0
+                val current = versionNumber(name)
 
                 if (latest > current) {
                     val url = json.getJSONArray("assets")
