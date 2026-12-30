@@ -84,10 +84,7 @@ class SettingsScreen(
 
         // The pill is as wide as the words "Updated engine"
         pill.textSize = 16f
-        val probe = TextView(activity)
-        probe.textSize = 16f
-        val pillWidth = probe.paint.measureText("Updated engine").toInt()
-
+        val pillWidth = caption.paint.measureText(caption.text.toString()).toInt()
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         val newBox = LinearLayout(activity)
         newBox.orientation = LinearLayout.VERTICAL
