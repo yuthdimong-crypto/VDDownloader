@@ -619,7 +619,8 @@ class MainActivity : AppCompatActivity() {
                                 withContext(Dispatchers.Main) {
                                     if (result.startsWith("Failed")) {
                                         failed++
-                                        setRowText(index, "✕ ${result.take(90)}", Color.parseColor("#E53935"))
+                                                                                val stopped = result == "Failed: Cancelled"
+                                        setRowText(index, if (stopped) "✕ Cancelled" else "✕ ${result.take(90)}", Color.parseColor(if (stopped) "#6B7280" else "#E53935"))
                                         setRowProgress(index, 100)
                                         if (!DownloadService.cancelled) setAlert(true, "Error")
                                     } else {
