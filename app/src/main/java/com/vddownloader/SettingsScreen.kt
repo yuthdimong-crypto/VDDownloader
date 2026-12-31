@@ -44,18 +44,18 @@ class SettingsScreen(
             dialog.dismiss()
         }
         // \uFE0E asks for the plain symbol, which can take a color
-        list.addView(row("☾", "Dark mode", "Use a dark theme", darkSwitch) {
+        list.addView(row("☾", Lang.t("Dark mode", "ផ្ទៃងងឹត"), Lang.t("Use a dark theme", "ប្រើផ្ទៃពណ៌ងងឹត"), darkSwitch) {
             darkSwitch.toggle()
         })
 
-        list.addView(row("⚙\uFE0E", "Updated engine", "Refresh yt-dlp", null) {
+        list.addView(row("⚙\uFE0E", Lang.t("Updated engine", "Update ម៉ាស៊ីន"), Lang.t("Refresh yt-dlp", "ធ្វើ yt-dlp ឱ្យថ្មី"), null) {
             updateEngine()
         })
 
         // The update check lives in AppUpdater; its own button stays off screen
         val hidden = LinearLayout(activity)
         AppUpdater.addButton(activity, hidden)
-        val updateRow = row("↓", "Check for update", "Get the newest app version", null) {
+        val updateRow = row("↓", Lang.t("Check for update", "ពិនិត្យកំណែថ្មី"), Lang.t("Get the newest app version", "យកកំណែ app ថ្មីបំផុត"), null) {
             val button = hidden.getChildAt(0)
             if (button.isEnabled) button.performClick()
         }
@@ -94,7 +94,7 @@ class SettingsScreen(
             blink.start()
         }
 
-        list.addView(row("☰", "History", "Videos you downloaded", null) {
+        list.addView(row("☰", Lang.t("History", "ប្រវត្តិ"), Lang.t("Videos you downloaded", "វីដេអូដែលអ្នកបានទាញយក"), null) {
             History.show(activity)
         })
 
@@ -103,24 +103,40 @@ class SettingsScreen(
         subSwitch.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean("subtitles", checked).apply()
         }
-        list.addView(row("CC", "Subtitles", "Khmer and English, if available", subSwitch) {
+        list.addView(row("CC", Lang.t("Subtitles", "អក្សររត់"), Lang.t("Khmer and English, if available", "ខ្មែរ និងអង់គ្លេស បើមាន"), subSwitch) {
             subSwitch.toggle()
         })
 
-        list.addView(row("ⓘ", "About", "Version $version, share app", null) {
+        list.addView(row("ក", "Language / ភាសា", Lang.t("English", "ខ្មែរ"), null) {
+            // Changing language redraws the screen, so wait until downloads finish
+            if (DownloadService.active) {
+                android.widget.Toast.makeText(
+                    activity,
+                    Lang.t("Wait until the download finishes", "សូមរង់ចាំការទាញយកចប់សិន"),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                prefs.edit().putString("language", if (Lang.khmer) "en" else "km")
+                    .putBoolean("reopen_settings", true).apply()
+                dialog.dismiss()
+                activity.recreate()
+            }
+        })
+
+        list.addView(row("ⓘ", Lang.t("About", "អំពី"), Lang.t("Version $version, share app", "កំណែ $version, ចែករំលែក app"), null) {
             showAbout()
         })
 
         val scroll = ScrollView(activity)
         scroll.addView(list)
 
-        val heading = SpannableString("Settings")
+        val heading = SpannableString(Lang.t("Settings", "ការកំណត់"))
         heading.setSpan(ForegroundColorSpan(purple), 0, heading.length, 0)
 
         dialog = AlertDialog.Builder(activity)
             .setTitle(heading)
             .setView(scroll)
-            .setPositiveButton("Close", null)
+            .setPositiveButton(Lang.t("Close", "បិទ"), null)
             .create()
         dialog.setOnDismissListener { onClose() }
         dialog.show()
@@ -175,10 +191,13 @@ class SettingsScreen(
         AlertDialog.Builder(activity)
             .setTitle("VD Downloader")
             .setMessage(
-                "Version $version\n\n" +
-                    "Download only videos you own or have permission to save."
+                Lang.t("Version", "កំណែ") + " $version\n\n" +
+                    Lang.t(
+                        "Download only videos you own or have permission to save.",
+                        "ទាញយកតែវីដេអូដែលជារបស់អ្នក ឬអ្នកមានការអនុញ្ញាត។"
+                    )
             )
-            .setPositiveButton("Share app") { _, _ ->
+            .setPositiveButton(Lang.t("Share app", "ចែករំលែក app")) { _, _ ->
                 val send = Intent(Intent.ACTION_SEND)
                     .setType("text/plain")
                     .putExtra(
@@ -187,7 +206,7 @@ class SettingsScreen(
                     )
                 activity.startActivity(Intent.createChooser(send, "Share app"))
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(Lang.t("Close", "បិទ"), null)
             .show()
     }
 }
