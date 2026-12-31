@@ -90,7 +90,9 @@ class MainActivity : AppCompatActivity() {
         )
 
         super.onCreate(savedInstanceState)
+        Lang.load(this)
         setContentView(R.layout.activity_main)
+        Lang.apply(findViewById(android.R.id.content))
 
         urlInput = findViewById(R.id.urlInput)
         pasteBtn = findViewById(R.id.pasteBtn)
@@ -223,19 +225,19 @@ class MainActivity : AppCompatActivity() {
         val tint: Int
         when {
             DownloadService.active -> {
-                label = "✕ Cancel"
+                label = Lang.t("✕ Cancel", "✕ បោះបង់")
                 tint = Color.parseColor("#E53935")
             }
             finished -> {
-                label = "✕ Clear"
+                label = Lang.t("✕ Clear", "✕ សម្អាត")
                 tint = Color.parseColor("#111827")
             }
             hasText -> {
-                label = "Download"
+                label = Lang.t("Download", "ទាញយក")
                 tint = ContextCompat.getColor(this, R.color.accent)
             }
             else -> {
-                label = "Paste"
+                label = Lang.t("Paste", "បិទភ្ជាប់")
                 tint = ContextCompat.getColor(this, R.color.accent)
             }
         }
@@ -322,7 +324,7 @@ class MainActivity : AppCompatActivity() {
 
         urls.forEachIndexed { index, url ->
             val label = TextView(this).apply {
-                text = "${index + 1}. ${shortUrl(url)}  —  Waiting"
+                text = "${index + 1}. ${shortUrl(url)}  —  ${Lang.t("Waiting", "រង់ចាំ")}"
                 textSize = 14f
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_dark))
                 setPadding(0, 0, 0, (4 * density).toInt())
@@ -408,7 +410,7 @@ class MainActivity : AppCompatActivity() {
         urlInput.minLines = 1
         urlInput.maxLines = 10
         urlInput.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        urlInput.hint = "Paste one or more links here (one per line)"
+        urlInput.hint = Lang.t("Paste one or more links here (one per line)", "បិទភ្ជាប់ link នៅទីនេះ (មួយជួរមួយ link)")
     }
 
     // ---------- Simultaneous download picker (1 to 5) ----------
@@ -416,18 +418,18 @@ class MainActivity : AppCompatActivity() {
     private fun showParallelPicker() {
         val options = arrayOf("1", "2", "3", "4", "5")
         AlertDialog.Builder(this)
-            .setTitle("Simultaneous downloads (1 to 5)")
+            .setTitle(Lang.t("Simultaneous downloads (1 to 5)", "ទាញយកព្រមគ្នា (1 ដល់ 5)"))
             .setItems(options) { _, which ->
                 maxParallel = which + 1
                 prefs.edit().putInt("parallel", maxParallel).apply()
                 refreshParallelUi()
-                status("Simultaneous downloads: $maxParallel")
+                status(Lang.t("Simultaneous downloads: $maxParallel", "ទាញយកព្រមគ្នា៖ $maxParallel"))
             }
             .show()
     }
 
     private fun refreshParallelUi() {
-        parallelBtn.text = "Simultaneous: $maxParallel"
+        parallelBtn.text = Lang.t("Simultaneous: $maxParallel", "ទាញយកព្រមគ្នា៖ $maxParallel")
     }
 
     // ---------- Alert badge on Auto update button ----------
@@ -451,15 +453,15 @@ class MainActivity : AppCompatActivity() {
         // Tapping the selected quality again goes back to Auto
         mode = if (mode == newMode) "auto" else newMode
         refreshQualityUi()
-        status("Quality: ${modeLabel(mode)}")
+        status(Lang.t("Quality: ", "គុណភាព៖ ") + modeLabel(mode))
     }
 
     private fun modeLabel(m: String): String = when (m) {
-        "auto" -> "Auto (best up to 4K)"
+        "auto" -> Lang.t("Auto (best up to 4K)", "ស្វ័យប្រវត្តិ (ល្អបំផុតដល់ 4K)")
         "2160" -> "4K (2160p)"
         "1080" -> "1080p HD"
         "720" -> "720p"
-        else -> "MP3 Audio"
+        else -> Lang.t("MP3 Audio", "សំឡេង MP3")
     }
 
         private fun refreshQualityUi() {
@@ -473,7 +475,7 @@ class MainActivity : AppCompatActivity() {
         settingsBtn.setPadding(side, 0, side, 0)
 
         // Quality buttons: same height, pill shape, visible in light and dark mode
-        btnMp3.text = "MP3\nAudio"
+        btnMp3.text = Lang.t("MP3\nAudio", "MP3\nសំឡេង")
         val pad = (4 * density).toInt()
         val pairs = listOf("2160" to btn4k, "1080" to btn1080, "720" to btn720, "mp3" to btnMp3)
         for ((value, button) in pairs) {
@@ -516,40 +518,40 @@ class MainActivity : AppCompatActivity() {
                 engineReady = true
                 setDownloadButtonsEnabled(true)
                 when (updateCode) {
-                    1 -> setAlert(true, "New version")
-                    2 -> setAlert(true, "Update failed")
+                    1 -> setAlert(true, Lang.t("New version", "កំណែថ្មី"))
+                    2 -> setAlert(true, Lang.t("Update failed", "Update បរាជ័យ"))
                     else -> showVersionInfo()
                 }
             } catch (e: Exception) {
-                status("Engine failed to start: ${e.message}")
-                setAlert(true, "Error")
+                status(Lang.t("Engine failed to start: ", "ម៉ាស៊ីនចាប់ផ្ដើមមិនបាន៖ ") + e.message)
+                setAlert(true, Lang.t("Error", "មានបញ្ហា"))
             }
         }
     }
 
     private fun manualUpdate() {
         if (!engineReady) {
-            toast("Engine is still starting, please wait")
+            toast(Lang.t("Engine is still starting, please wait", "ម៉ាស៊ីនកំពុងចាប់ផ្ដើម សូមរង់ចាំ"))
             return
         }
         setAlert(false)
         setDownloadButtonsEnabled(false)
         updateBtn.isEnabled = false
-        status("Updating yt-dlp...")
+        status(Lang.t("Updating yt-dlp...", "កំពុង update yt-dlp..."))
 
         lifecycleScope.launch {
             val code = withContext(Dispatchers.IO) { runYtdlUpdate() }
             when (code) {
                 1 -> {
-                    status("New yt-dlp version installed")
-                    setAlert(true, "New version")
+                    status(Lang.t("New yt-dlp version installed", "បានដំឡើង yt-dlp កំណែថ្មី"))
+                    setAlert(true, Lang.t("New version", "កំណែថ្មី"))
                 }
                 2 -> {
-                    status("Update failed, check your internet connection")
-                    setAlert(true, "Update failed")
+                    status(Lang.t("Update failed, check your internet connection", "Update បរាជ័យ សូមពិនិត្យអ៊ីនធឺណិត"))
+                    setAlert(true, Lang.t("Update failed", "Update បរាជ័យ"))
                 }
                 else -> {
-                    status("yt-dlp is already up to date")
+                    status(Lang.t("yt-dlp is already up to date", "yt-dlp ជាកំណែថ្មីបំផុតហើយ"))
                     showVersionInfo()
                 }
             }
@@ -572,16 +574,16 @@ class MainActivity : AppCompatActivity() {
 
         private fun startDownload(quality: String, audioOnly: Boolean) {
         if (!engineReady) {
-            toast("Engine is still starting, please wait")
+            toast(Lang.t("Engine is still starting, please wait", "ម៉ាស៊ីនកំពុងចាប់ផ្ដើម សូមរង់ចាំ"))
             return
         }
         if (DownloadService.active) {
-            toast("A download is already running")
+            toast(Lang.t("A download is already running", "កំពុងទាញយករួចហើយ"))
             return
         }
         val urls = extractUrls(urlInput.text.toString())
         if (urls.isEmpty()) {
-            toast("Please paste at least one valid link")
+            toast(Lang.t("Please paste at least one valid link", "សូមបិទភ្ជាប់ link ត្រឹមត្រូវយ៉ាងតិចមួយ"))
             return
         }
 
@@ -604,7 +606,7 @@ class MainActivity : AppCompatActivity() {
                                 withContext(Dispatchers.Main) {
                                     setRowText(
                                         index,
-                                        "Downloading...",
+                                        Lang.t("Downloading...", "កំពុងទាញយក..."),
                                         ContextCompat.getColor(this@MainActivity, R.color.text_dark)
                                     )
                                 }
@@ -620,11 +622,11 @@ class MainActivity : AppCompatActivity() {
                                     if (result.startsWith("Failed")) {
                                         failed++
                                                                                 val stopped = result == "Failed: Cancelled"
-                                        setRowText(index, if (stopped) "✕ Cancelled" else "✕ ${result.take(90)}", Color.parseColor(if (stopped) "#6B7280" else "#E53935"))
+                                        setRowText(index, if (stopped) Lang.t("✕ Cancelled", "✕ បានបោះបង់") else "✕ ${Lang.tr(result).take(90)}", Color.parseColor(if (stopped) "#6B7280" else "#E53935"))
                                         setRowProgress(index, 100)
-                                        if (!DownloadService.cancelled) setAlert(true, "Error")
+                                        if (!DownloadService.cancelled) setAlert(true, Lang.t("Error", "មានបញ្ហា"))
                                     } else {
-                                        setRowText(index, "✓ Saved to Gallery", Color.parseColor("#16A34A"))
+                                        setRowText(index, Lang.t("✓ Saved to Gallery", "✓ បានរក្សាទុកក្នុង Gallery"), Color.parseColor("#16A34A"))
                                         setRowProgress(index, 100)
                                     }
                                     DownloadService.itemDone(index)
@@ -638,8 +640,8 @@ class MainActivity : AppCompatActivity() {
             }
 
             toast(
-                if (failed == 0) "All $total download(s) saved to Gallery"
-                else "Done: ${total - failed} ok, $failed failed"
+                if (failed == 0) Lang.t("All $total download(s) saved to Gallery", "បានរក្សាទុកទាំង $total ក្នុង Gallery")
+                else Lang.t("Done: ${total - failed} ok, $failed failed", "រួចរាល់៖ ជោគជ័យ ${total - failed} បរាជ័យ $failed")
             )
             // Batch finished: the action button now shows Clear
             finished = true
@@ -810,7 +812,7 @@ class MainActivity : AppCompatActivity() {
         val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: ""
         val found = extractUrls(text)
         if (found.isEmpty()) {
-            toast("No link found in clipboard")
+            toast(Lang.t("No link found in clipboard", "រកមិនឃើញ link ក្នុង clipboard"))
             return
         }
 
@@ -818,7 +820,7 @@ class MainActivity : AppCompatActivity() {
         val existing = extractUrls(current)
         val newOnes = found.filter { it !in existing }
         if (newOnes.isEmpty()) {
-            toast("This link is already in the box")
+            toast(Lang.t("This link is already in the box", "link នេះមានក្នុងប្រអប់រួចហើយ"))
             return
         }
 
@@ -829,7 +831,7 @@ class MainActivity : AppCompatActivity() {
         }
         urlInput.setText(merged)
         urlInput.setSelection(merged.length)
-        toast("${newOnes.size} link(s) added")
+        toast(Lang.t("${newOnes.size} link(s) added", "បានបន្ថែម ${newOnes.size} link"))
     }
 
     // Finds every http(s) link in the text, without duplicates
