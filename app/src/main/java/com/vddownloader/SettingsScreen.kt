@@ -94,6 +94,10 @@ class SettingsScreen(
             blink.start()
         }
 
+        list.addView(row("☰", "History", "Videos you downloaded", null) {
+            History.show(activity)
+        })
+
         list.addView(row("ⓘ", "About", "Version $version, share app", null) {
             showAbout()
         })
