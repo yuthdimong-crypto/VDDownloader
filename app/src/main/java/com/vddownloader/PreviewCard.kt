@@ -120,7 +120,7 @@ class PreviewCard(
 
             card.visibility = View.VISIBLE
             image.setImageDrawable(null)
-            title.text = "Loading video info..."
+            title.text = Lang.t("Loading video info...", "កំពុងរកព័ត៌មានវីដេអូ...")
             details.text = ""
 
             while (!isReady()) delay(500)
@@ -129,11 +129,11 @@ class PreviewCard(
             if (first != shownUrl) return@launch
 
             if (info == null) {
-                title.text = "No preview for this link"
-                details.text = "You can still tap Download"
+                title.text = Lang.t("No preview for this link", "មិនអាចបង្ហាញ link នេះជាមុនបានទេ")
+                details.text = Lang.t("You can still tap Download", "អ្នកនៅតែអាចចុចទាញយកបាន")
             } else {
                 title.text = info.title
-                val more = if (urls.size > 1) "  •  +${urls.size - 1} more link(s)" else ""
+                val more = if (urls.size > 1) Lang.t("  •  +${urls.size - 1} more link(s)", "  •  +${urls.size - 1} link ទៀត") else ""
                 details.text = info.details + more
                 image.setImageBitmap(info.image)
             }
@@ -149,7 +149,7 @@ class PreviewCard(
             request.addOption("--no-warnings")
             val json = JSONObject(YoutubeDL.getInstance().execute(request).out)
 
-            val name = if (json.isNull("title")) "Video" else json.optString("title")
+            val name = if (json.isNull("title")) Lang.t("Video", "វីដេអូ") else json.optString("title")
             val seconds = json.optDouble("duration", 0.0).toInt()
             val source = if (json.isNull("extractor_key")) "" else json.optString("extractor_key")
             val time = if (seconds > 0) formatTime(seconds) else ""
