@@ -104,9 +104,9 @@ class DownloadService : Service() {
             instance?.shutDown()
 
             val total = percents.size
-            val text = if (cancelled) "Download cancelled"
-            else if (failed == 0) "All $total download(s) saved to Gallery"
-            else "Done: ${total - failed} ok, $failed failed"
+            val text = if (cancelled) Lang.t("Download cancelled", "បានបោះបង់ការទាញយក")
+            else if (failed == 0) Lang.t("All $total download(s) saved to Gallery", "បានរក្សាទុកទាំង $total ក្នុង Gallery")
+            else Lang.t("Done: ${total - failed} ok, $failed failed", "រួចរាល់៖ ជោគជ័យ ${total - failed} បរាជ័យ $failed")
             val done = builder(context)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle("VD Downloader")
@@ -129,8 +129,8 @@ class DownloadService : Service() {
             val overall = if (percents.isEmpty()) 0 else percents.sum() / percents.size
             return builder(context)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("Downloading $overall%")
-                .setContentText("$doneCount of ${percents.size} finished")
+                .setContentTitle(Lang.t("Downloading $overall%", "កំពុងទាញយក $overall%"))
+                .setContentText(Lang.t("$doneCount of ${percents.size} finished", "រួចរាល់ $doneCount ក្នុងចំណោម ${percents.size}"))
                 .setProgress(100, overall, false)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -141,7 +141,7 @@ class DownloadService : Service() {
         private fun builder(context: Context): NotificationCompat.Builder {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager(context).createNotificationChannel(
-                    NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
+                    NotificationChannel(CHANNEL, Lang.t("Downloads", "ការទាញយក"), NotificationManager.IMPORTANCE_LOW)
                 )
             }
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
