@@ -652,6 +652,7 @@ class MainActivity : AppCompatActivity() {
         quality: String,
         audioOnly: Boolean,
         tempDir: File,
+        withSubtitles: Boolean = !audioOnly && prefs.getBoolean("subtitles", false),
         onProgress: (Int) -> Unit
     ): String {
         return try {
@@ -667,6 +668,14 @@ class MainActivity : AppCompatActivity() {
             } else {
                 request.addOption("-f", buildFormat(quality))
                 request.addOption("--merge-output-format", "mp4")
+            }
+
+            // Khmer and English subtitles, put inside the video file
+            if (withSubtitles) {
+                request.addOption("--write-subs")
+                request.addOption("--write-auto-subs")
+                request.addOption("--sub-langs", "km,en")
+                request.addOption("--embed-subs")
             }
 
             // Stop here if Cancel was pressed while this link was waiting
@@ -685,6 +694,8 @@ class MainActivity : AppCompatActivity() {
 
             val files = tempDir.listFiles()
                 ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+                // Subtitle files are already inside the video, so they are not saved
+                ?.filter { it.extension.lowercase() !in setOf("vtt", "srt", "ass") }
                 ?: emptyList()
             if (files.isEmpty()) {
                 return "Failed: no file was created"
@@ -707,12 +718,18 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             if (DownloadService.cancelled) return "Failed: Cancelled"
 
+            // Subtitles must never block a download, so try once more without them
+            if (withSubtitles) {
+                tempDir.listFiles()?.forEach { it.delete() }
+                return runDownload(url, quality, audioOnly, tempDir, false, onProgress)
+            }
+
                         // rednote.com is not known to yt-dlp yet, so retry with the old domain
             val rednote = Regex("""https://www\.rednote\.com/(discovery/item|explore)/\S+""")
                 .find(e.message ?: "")?.value
             if (rednote != null && !url.contains("xiaohongshu.com")) {
                 val fixed = rednote.replace("www.rednote.com", "www.xiaohongshu.com")
-                return runDownload(fixed, quality, audioOnly, tempDir, onProgress)
+                return runDownload(fixed, quality, audioOnly, tempDir, withSubtitles, onProgress)
             }
                         if (e.message?.contains("No video could be found in this tweet") == true) {
                 "Failed: This X post has no public video"
