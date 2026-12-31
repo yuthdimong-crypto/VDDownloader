@@ -2,10 +2,16 @@ package com.vddownloader
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -42,10 +48,14 @@ object History {
             .edit().putString(KEY, list.toString()).apply()
     }
 
+    private fun colored(text: String, color: Int) = SpannableString(text).apply {
+        setSpan(ForegroundColorSpan(color), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
     fun show(activity: AppCompatActivity) {
         val list = read(activity)
         val builder = AlertDialog.Builder(activity)
-            .setTitle("History")
+            .setTitle(colored("History", ContextCompat.getColor(activity, R.color.accent)))
             .setPositiveButton("Close", null)
 
         if (list.length() == 0) {
@@ -54,9 +64,13 @@ object History {
         }
 
         val date = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.US)
-        val labels = Array(list.length()) { i ->
+        // Lighter green in dark mode so it stays easy to read
+        val night = activity.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val green = Color.parseColor(if (night) "#66BB6A" else "#2E7D32")
+        val labels = Array<CharSequence>(list.length()) { i ->
             val item = list.getJSONObject(i)
-            "${item.getString("name")}\n${date.format(Date(item.getLong("time")))}"
+            colored("${item.getString("name")}\n${date.format(Date(item.getLong("time")))}", green)
         }
         builder.setItems(labels) { _, i -> open(activity, list.getJSONObject(i)) }
             // Only the list is cleared, the videos stay in the Gallery
