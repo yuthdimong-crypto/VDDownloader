@@ -98,6 +98,15 @@ class SettingsScreen(
             History.show(activity)
         })
 
+        val subSwitch = SwitchCompat(activity)
+        subSwitch.isChecked = prefs.getBoolean("subtitles", false)
+        subSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("subtitles", checked).apply()
+        }
+        list.addView(row("CC", "Subtitles", "Khmer and English, if available", subSwitch) {
+            subSwitch.toggle()
+        })
+
         list.addView(row("ⓘ", "About", "Version $version, share app", null) {
             showAbout()
         })
