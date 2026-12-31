@@ -24,7 +24,7 @@ object AppUpdater {
     private const val REPO = "yuthdimong-crypto/VDDownloader"
 
     fun addButton(activity: AppCompatActivity, container: LinearLayout) {
-        val button = Button(activity).apply { text = "Check for update" }
+        val button = Button(activity).apply { text = Lang.t("Check for update", "ពិនិត្យកំណែថ្មី") }
         button.setOnClickListener { check(activity, button) }
         container.addView(button)
     }
@@ -51,7 +51,7 @@ object AppUpdater {
 
     private fun check(activity: AppCompatActivity, button: Button) {
         button.isEnabled = false
-        button.text = "Checking..."
+        button.text = Lang.t("Checking...", "កំពុងពិនិត្យ...")
         activity.lifecycleScope.launch {
             try {
                 val json = withContext(Dispatchers.IO) { fetchLatest() }
@@ -65,19 +65,19 @@ object AppUpdater {
                     val url = json.getJSONArray("assets")
                         .getJSONObject(0).getString("browser_download_url")
                     AlertDialog.Builder(activity)
-                        .setTitle("New version $tag")
-                        .setMessage("Download and install now?")
-                        .setPositiveButton("Update") { _, _ -> download(activity, url, tag) }
-                        .setNegativeButton("Later", null)
+                        .setTitle(Lang.t("New version $tag", "កំណែថ្មី $tag"))
+                        .setMessage(Lang.t("Download and install now?", "ទាញយក ហើយដំឡើងឥឡូវនេះ?"))
+                        .setPositiveButton(Lang.t("Update", "Update")) { _, _ -> download(activity, url, tag) }
+                        .setNegativeButton(Lang.t("Later", "ពេលក្រោយ"), null)
                         .show()
                 } else {
-                    toast(activity, "You have the latest version")
+                    toast(activity, Lang.t("You have the latest version", "អ្នកមានកំណែថ្មីបំផុតហើយ"))
                 }
             } catch (e: Exception) {
-                toast(activity, "Update check failed")
+                toast(activity, Lang.t("Update check failed", "ពិនិត្យកំណែថ្មីមិនបាន"))
             } finally {
                 button.isEnabled = true
-                button.text = "Check for update"
+                button.text = Lang.t("Check for update", "ពិនិត្យកំណែថ្មី")
             }
         }
     }
@@ -106,7 +106,7 @@ object AppUpdater {
                 activity, Environment.DIRECTORY_DOWNLOADS, "VDDownloader-$tag.apk"
             )
         val id = manager.enqueue(request)
-        toast(activity, "Downloading update...")
+        toast(activity, Lang.t("Downloading update...", "កំពុងទាញយកកំណែថ្មី..."))
 
         activity.lifecycleScope.launch {
             while (true) {
@@ -124,7 +124,7 @@ object AppUpdater {
                     break
                 }
                 if (status == DownloadManager.STATUS_FAILED) {
-                    toast(activity, "Update download failed")
+                    toast(activity, Lang.t("Update download failed", "ទាញយកកំណែថ្មីមិនបាន"))
                     break
                 }
             }
