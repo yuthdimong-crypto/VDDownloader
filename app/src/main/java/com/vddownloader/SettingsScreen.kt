@@ -2,6 +2,12 @@ package com.vddownloader
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
@@ -23,6 +29,9 @@ class SettingsScreen(
     private val updateEngine: () -> Unit,
     private val onClose: () -> Unit
 ) {
+    // Marks the row that uses the drawn globe instead of a text symbol
+    private val GLOBE = "globe"
+
     private val density = activity.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
     private val purple = ContextCompat.getColor(activity, R.color.accent)
@@ -107,7 +116,7 @@ class SettingsScreen(
             subSwitch.toggle()
         })
 
-        list.addView(row("ក", "Language / ភាសា", Lang.t("English", "ខ្មែរ"), null) {
+        list.addView(row(GLOBE, "English / ខ្មែរ", Lang.t("Tap to change language", "ចុចដើម្បីប្ដូរភាសា"), null) {
             // Changing language redraws the screen, so wait until downloads finish
             if (DownloadService.active) {
                 android.widget.Toast.makeText(
@@ -160,7 +169,13 @@ class SettingsScreen(
         line.setOnClickListener { onTap() }
 
         val symbol = TextView(activity)
-        symbol.text = icon
+        if (icon == GLOBE) {
+            val globe = globeIcon()
+            globe.setBounds(0, 0, dp(22), dp(22))
+            symbol.setCompoundDrawables(globe, null, null, null)
+        } else {
+            symbol.text = icon
+        }
         symbol.textSize = 22f
         symbol.setTextColor(purple)
         symbol.paint.isFakeBoldText = true
@@ -185,6 +200,35 @@ class SettingsScreen(
         line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (end != null) line.addView(end)
         return line
+    }
+
+    // A purple globe drawn in code, so no extra image file is needed
+    private fun globeIcon() = object : Drawable() {
+        private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f * density
+            color = purple
+        }
+
+        override fun draw(canvas: Canvas) {
+            val x = bounds.exactCenterX()
+            val y = bounds.exactCenterY()
+            val r = bounds.width() / 2f - pen.strokeWidth
+            canvas.drawCircle(x, y, r, pen)
+            canvas.drawOval(RectF(x - r * 0.45f, y - r, x + r * 0.45f, y + r), pen)
+            canvas.drawLine(x - r, y, x + r, y, pen)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            pen.alpha = alpha
+        }
+
+        override fun setColorFilter(filter: ColorFilter?) {
+            pen.colorFilter = filter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     private fun showAbout() {
