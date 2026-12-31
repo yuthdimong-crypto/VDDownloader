@@ -763,6 +763,7 @@ class MainActivity : AppCompatActivity() {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
             contentResolver.update(uri, done, null, null)
+            History.add(this, file.name, uri, mime)
             true
         } catch (e: Exception) {
             contentResolver.delete(uri, null, null)
