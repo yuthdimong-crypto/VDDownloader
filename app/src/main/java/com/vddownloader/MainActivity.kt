@@ -720,6 +720,10 @@ class MainActivity : AppCompatActivity() {
                 ?.filter { it.extension.lowercase() !in setOf("vtt", "srt", "ass") }
                 ?: emptyList()
             if (files.isEmpty()) {
+                // A Pinterest pin with no video is a picture
+                if (!audioOnly && PinterestImage.matches(url)) {
+                    savePinImage(url, tempDir)?.let { return it }
+                }
                 return "Failed: no file was created"
             }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -739,6 +743,13 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (e: Exception) {
             if (DownloadService.cancelled) return "Failed: Cancelled"
+
+            // A Pinterest pin with no video is a picture
+            if (!audioOnly && PinterestImage.matches(url) &&
+                e.message?.contains("No video formats", ignoreCase = true) == true
+            ) {
+                savePinImage(url, tempDir)?.let { return it }
+            }
 
             // Public Vimeo videos: try again through the embed player
             val vimeo = vimeoPlayerUrl(url)
@@ -776,6 +787,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Returns the success message, or null if the picture could not be saved
+    private fun savePinImage(url: String, tempDir: File): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val file = PinterestImage.download(url, tempDir) ?: return null
+        if (DownloadService.cancelled) return "Failed: Cancelled"
+        val saved = runCatching { saveToGallery(file, false) }.getOrDefault(false)
+        return if (saved) "Done! Saved to Pictures/VDDownloader" else null
+    }
+
     // Copies a finished file into the public Movies or Music folder so Gallery can show it
     private fun saveToGallery(file: File, audioOnly: Boolean): Boolean {
         val ext = file.extension.lowercase()
@@ -794,6 +814,9 @@ class MainActivity : AppCompatActivity() {
         if (audioOnly) {
             collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             folder = "Music/VDDownloader"
+        } else if (mime.startsWith("image/")) {
+            collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            folder = "Pictures/VDDownloader"
         } else {
             collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             folder = "Movies/VDDownloader"
