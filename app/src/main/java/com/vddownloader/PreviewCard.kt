@@ -27,6 +27,18 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+// Vimeo now asks for sign-in on vimeo.com pages. Public videos still play in its
+// embed player, so this gives the player address for a vimeo.com link
+fun vimeoPlayerUrl(url: String): String? {
+    val match = Regex("""^https?://(?:www\.)?vimeo\.com/(\d+)(?:/([0-9a-f]+))?""").find(url)
+        ?: return null
+    val id = match.groupValues[1]
+    // Unlisted videos have a second part that must be kept
+    val hash = match.groupValues[2]
+    val player = "https://player.vimeo.com/video/$id"
+    return if (hash.isEmpty()) player else "$player?h=$hash"
+}
+
 // Shows the thumbnail, title and duration of the first link before downloading
 class PreviewCard(
     private val activity: AppCompatActivity,
@@ -160,7 +172,10 @@ class PreviewCard(
         } catch (e: Exception) {
                         val rednote = Regex("""https://www\.rednote\.com/(discovery/item|explore)/\S+""")
                 .find(e.message ?: "")?.value
-            if (rednote != null && !url.contains("xiaohongshu.com")) {
+            val vimeo = vimeoPlayerUrl(url)
+            if (vimeo != null && e.message?.contains("logged-in") == true) {
+                fetch(vimeo)
+            } else if (rednote != null && !url.contains("xiaohongshu.com")) {
                 fetch(rednote.replace("www.rednote.com", "www.xiaohongshu.com"))
             } else {
                 null
