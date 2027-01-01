@@ -27,8 +27,11 @@ class SettingsScreen(
     private val activity: AppCompatActivity,
     private val prefs: SharedPreferences,
     private val updateEngine: () -> Unit,
-    private val onClose: () -> Unit
+    private val onClose: () -> Unit,
+    private val pickFolder: () -> Unit = {}
 ) {
+    private val FOLDER = "folder"
+
     // Marks the row that uses the drawn globe instead of a text symbol
     private val GLOBE = "globe"
 
@@ -116,6 +119,24 @@ class SettingsScreen(
             subSwitch.toggle()
         })
 
+        list.addView(row(FOLDER, Lang.t("Save folder", "ថតរក្សាទុក"), Folder.label(activity), null) {
+            AlertDialog.Builder(activity)
+                .setTitle(Lang.t("Save folder", "ថតរក្សាទុក"))
+                .setMessage(Folder.label(activity))
+                .setPositiveButton(Lang.t("Choose folder", "ជ្រើសរើសថត")) { _, _ ->
+                    dialog.dismiss()
+                    pickFolder()
+                }
+                .setNeutralButton(Lang.t("Use default", "ប្រើថតដើម")) { _, _ ->
+                    Folder.reset(activity)
+                    // Reopen so the row shows the new value
+                    dialog.dismiss()
+                    show()
+                }
+                .setNegativeButton(Lang.t("Close", "បិទ"), null)
+                .show()
+        })
+
         list.addView(row(GLOBE, "English / ខ្មែរ", Lang.t("Tap to change language", "ចុចដើម្បីប្ដូរភាសា"), null) {
             // Changing language redraws the screen, so wait until downloads finish
             if (DownloadService.active) {
@@ -173,6 +194,10 @@ class SettingsScreen(
             val globe = globeIcon()
             globe.setBounds(0, 0, dp(22), dp(22))
             symbol.setCompoundDrawables(globe, null, null, null)
+        } else if (icon == FOLDER) {
+            val folder = folderIcon()
+            folder.setBounds(0, 0, dp(22), dp(22))
+            symbol.setCompoundDrawables(folder, null, null, null)
         } else {
             symbol.text = icon
         }
@@ -200,6 +225,41 @@ class SettingsScreen(
         line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (end != null) line.addView(end)
         return line
+    }
+
+    // A purple folder, drawn the same way as the globe
+    private fun folderIcon() = object : Drawable() {
+        private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f * density
+            strokeJoin = Paint.Join.ROUND
+            color = purple
+        }
+
+        override fun draw(canvas: Canvas) {
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            val shape = android.graphics.Path()
+            shape.moveTo(w * 0.08f, h * 0.18f)
+            shape.lineTo(w * 0.40f, h * 0.18f)
+            shape.lineTo(w * 0.52f, h * 0.32f)
+            shape.lineTo(w * 0.92f, h * 0.32f)
+            shape.lineTo(w * 0.92f, h * 0.82f)
+            shape.lineTo(w * 0.08f, h * 0.82f)
+            shape.close()
+            canvas.drawPath(shape, pen)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            pen.alpha = alpha
+        }
+
+        override fun setColorFilter(filter: ColorFilter?) {
+            pen.colorFilter = filter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     // A purple globe drawn in code, so no extra image file is needed
