@@ -43,6 +43,8 @@ object Lang {
         "1080p HD\nDownload" to "1080p HD\nទាញយក",
         "720p\nDownload" to "720p\nទាញយក",
         "Supported Platforms" to "វេទិកាដែលគាំទ្រ",
+        "TikTok, Instagram, X (Twitter), Facebook, YouTube, Vimeo, Pinterest, rednote, Bilibili, Weibo, and more" to
+            "TikTok, Instagram, X (Twitter), Facebook, YouTube, Vimeo, Pinterest, rednote, Bilibili, Weibo, និងច្រើនទៀត",
         "Failed: Cancelled" to "បានបោះបង់",
         "Failed: no file was created" to "បរាជ័យ៖ គ្មាន file ត្រូវបានបង្កើត",
         "Failed: Android 10 or newer is needed to save to Gallery" to
