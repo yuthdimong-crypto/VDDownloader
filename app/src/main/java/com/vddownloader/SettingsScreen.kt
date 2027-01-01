@@ -60,52 +60,6 @@ class SettingsScreen(
             darkSwitch.toggle()
         })
 
-        list.addView(row("⚙\uFE0E", Lang.t("Updated engine", "Update ម៉ាស៊ីន"), Lang.t("Refresh yt-dlp", "ធ្វើ yt-dlp ឱ្យថ្មី"), null) {
-            updateEngine()
-        })
-
-        // The update check lives in AppUpdater; its own button stays off screen
-        val hidden = LinearLayout(activity)
-        AppUpdater.addButton(activity, hidden)
-        val updateRow = row("↓", Lang.t("Check for update", "ពិនិត្យកំណែថ្មី"), Lang.t("Get the newest app version", "យកកំណែ app ថ្មីបំផុត"), null) {
-            val button = hidden.getChildAt(0)
-            if (button.isEnabled) button.performClick()
-        }
-        list.addView(updateRow)
-
-        // Purple pill with a yellow version number, shown only when a newer version exists
-        val yellow = android.graphics.Color.parseColor("#FFD600")
-        val pill = TextView(activity)
-        pill.textSize = 18f
-        pill.gravity = Gravity.CENTER
-        pill.setTextColor(yellow)
-        pill.setTypeface(null, android.graphics.Typeface.BOLD)
-        pill.setPadding(dp(16), dp(12), dp(16), dp(12))
-        val shape = android.graphics.drawable.GradientDrawable()
-        shape.setColor(purple)
-        shape.cornerRadius = dp(50).toFloat()
-        pill.background = shape
-        pill.setOnClickListener { updateRow.performClick() }
-
-        // A comfortable width, lined up with the row titles
-        val newBox = LinearLayout(activity)
-        newBox.setPadding(dp(68), dp(8), dp(24), dp(8))
-        newBox.addView(pill, LinearLayout.LayoutParams(dp(180), ViewGroup.LayoutParams.WRAP_CONTENT))
-        newBox.visibility = View.GONE
-        list.addView(newBox)
-
-        AppUpdater.findNewer(activity) { tag ->
-            pill.text = tag
-            updateRow.visibility = View.GONE
-            newBox.visibility = View.VISIBLE
-            // Only the number blinks, the pill stays
-            val blink = android.animation.ObjectAnimator.ofArgb(pill, "textColor", yellow, 0x33FFD600)
-            blink.duration = 600
-            blink.repeatMode = android.animation.ValueAnimator.REVERSE
-            blink.repeatCount = android.animation.ValueAnimator.INFINITE
-            blink.start()
-        }
-
         list.addView(row("☰", Lang.t("History", "ប្រវត្តិ"), Lang.t("Videos you downloaded", "វីដេអូដែលអ្នកបានទាញយក"), null) {
             History.show(activity)
         })
@@ -152,6 +106,54 @@ class SettingsScreen(
                 activity.recreate()
             }
         })
+
+        // Keep these last, in this order: Updated engine, Check for update, About.
+        // New rows go above this line
+        list.addView(row("⚙\uFE0E", Lang.t("Updated engine", "Update ម៉ាស៊ីន"), Lang.t("Refresh yt-dlp", "ធ្វើ yt-dlp ឱ្យថ្មី"), null) {
+            updateEngine()
+        })
+
+        // The update check lives in AppUpdater; its own button stays off screen
+        val hidden = LinearLayout(activity)
+        AppUpdater.addButton(activity, hidden)
+        val updateRow = row("↓", Lang.t("Check for update", "ពិនិត្យកំណែថ្មី"), Lang.t("Get the newest app version", "យកកំណែ app ថ្មីបំផុត"), null) {
+            val button = hidden.getChildAt(0)
+            if (button.isEnabled) button.performClick()
+        }
+        list.addView(updateRow)
+
+        // Purple pill with a yellow version number, shown only when a newer version exists
+        val yellow = android.graphics.Color.parseColor("#FFD600")
+        val pill = TextView(activity)
+        pill.textSize = 18f
+        pill.gravity = Gravity.CENTER
+        pill.setTextColor(yellow)
+        pill.setTypeface(null, android.graphics.Typeface.BOLD)
+        pill.setPadding(dp(16), dp(12), dp(16), dp(12))
+        val shape = android.graphics.drawable.GradientDrawable()
+        shape.setColor(purple)
+        shape.cornerRadius = dp(50).toFloat()
+        pill.background = shape
+        pill.setOnClickListener { updateRow.performClick() }
+
+        // A comfortable width, lined up with the row titles
+        val newBox = LinearLayout(activity)
+        newBox.setPadding(dp(68), dp(8), dp(24), dp(8))
+        newBox.addView(pill, LinearLayout.LayoutParams(dp(180), ViewGroup.LayoutParams.WRAP_CONTENT))
+        newBox.visibility = View.GONE
+        list.addView(newBox)
+
+        AppUpdater.findNewer(activity) { tag ->
+            pill.text = tag
+            updateRow.visibility = View.GONE
+            newBox.visibility = View.VISIBLE
+            // Only the number blinks, the pill stays
+            val blink = android.animation.ObjectAnimator.ofArgb(pill, "textColor", yellow, 0x33FFD600)
+            blink.duration = 600
+            blink.repeatMode = android.animation.ValueAnimator.REVERSE
+            blink.repeatCount = android.animation.ValueAnimator.INFINITE
+            blink.start()
+        }
 
         list.addView(row("ⓘ", Lang.t("About", "អំពី"), Lang.t("Version $version, share app", "កំណែ $version, ចែករំលែក app"), null) {
             showAbout()
