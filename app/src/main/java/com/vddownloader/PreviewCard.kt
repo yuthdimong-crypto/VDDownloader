@@ -172,6 +172,16 @@ class PreviewCard(
         } catch (e: Exception) {
                         val rednote = Regex("""https://www\.rednote\.com/(discovery/item|explore)/\S+""")
                 .find(e.message ?: "")?.value
+            // A Pinterest pin with no video: show its picture instead
+            if (PinterestImage.matches(url) &&
+                e.message?.contains("No video formats", ignoreCase = true) == true
+            ) {
+                PinterestImage.read(url)?.let { pin ->
+                    val kind = "Pinterest  •  " + Lang.t("Image", "រូបភាព")
+                    return Info(pin.title, kind, loadImage(pin.picture))
+                }
+            }
+
             val vimeo = vimeoPlayerUrl(url)
             if (vimeo != null && e.message?.contains("logged-in") == true) {
                 fetch(vimeo)
