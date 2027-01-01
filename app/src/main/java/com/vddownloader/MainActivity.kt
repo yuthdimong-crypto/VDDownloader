@@ -738,6 +738,13 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             if (DownloadService.cancelled) return "Failed: Cancelled"
 
+            // Public Vimeo videos: try again through the embed player
+            val vimeo = vimeoPlayerUrl(url)
+            if (vimeo != null && e.message?.contains("logged-in") == true) {
+                tempDir.listFiles()?.forEach { it.delete() }
+                return runDownload(vimeo, quality, audioOnly, tempDir, withSubtitles, onProgress)
+            }
+
             // Subtitles must never block a download, so try once more without them
             if (withSubtitles) {
                 tempDir.listFiles()?.forEach { it.delete() }
