@@ -410,7 +410,7 @@ class MainActivity : AppCompatActivity() {
         urlInput.minLines = 1
         urlInput.maxLines = 10
         urlInput.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        urlInput.hint = Lang.t("Paste one or more links here (one per line)", "បិទភ្ជាប់ link នៅទីនេះ (មួយជួរមួយ link)")
+        urlInput.hint = Lang.t("Paste one or more links here (one per line)", "បិទភ្ជាប់ link នៅទីនេះ")
     }
 
     // ---------- Simultaneous download picker (1 to 5) ----------
@@ -487,7 +487,9 @@ class MainActivity : AppCompatActivity() {
             button.setTextColor(fg)
             button.setPadding(pad, pad, pad, pad)
             val lp = button.layoutParams
-            lp.height = (56 * density).toInt()
+            lp.height = (64 * density).toInt()
+            // No shadow: the row was cutting it off, which made the edges look clipped
+            button.stateListAnimator = null
             button.layoutParams = lp
         }
     }
