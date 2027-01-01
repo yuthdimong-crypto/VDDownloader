@@ -4,10 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -52,6 +55,13 @@ object History {
         setSpan(ForegroundColorSpan(color), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 
+    // "Song [abc123].mp4" is shown as "Song". The saved file keeps its full name
+    private fun cleanName(name: String): String =
+        name.substringBeforeLast('.')
+            .replace(Regex("""\s*\[[^\[\]]*]$"""), "")
+            .trim()
+            .ifEmpty { name }
+
     fun show(activity: AppCompatActivity) {
         val list = read(activity)
         val builder = AlertDialog.Builder(activity)
@@ -68,17 +78,29 @@ object History {
         val night = activity.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val green = Color.parseColor(if (night) "#66BB6A" else "#2E7D32")
+        val grey = Color.parseColor(if (night) "#9CA3AF" else "#6B7280")
         val labels = Array<CharSequence>(list.length()) { i ->
             val item = list.getJSONObject(i)
-            colored("${item.getString("name")}\n${date.format(Date(item.getLong("time")))}", green)
+            val name = item.getString("name")
+            val type = name.substringAfterLast('.', "").uppercase()
+            // Small grey line under the name: date, time and file type
+            val info = colored("${date.format(Date(item.getLong("time")))}  •  $type", grey)
+            info.setSpan(RelativeSizeSpan(0.75f), 0, info.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            SpannableStringBuilder(colored(cleanName(name), green)).append("\n").append(info)
         }
-        builder.setItems(labels) { _, i -> open(activity, list.getJSONObject(i)) }
+        val dialog = builder.setItems(labels) { _, i -> open(activity, list.getJSONObject(i)) }
             // Only the list is cleared, the videos stay in the Gallery
             .setNeutralButton(Lang.t("Clear history", "លុបប្រវត្តិ")) { _, _ ->
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().remove(KEY).apply()
             }
-            .show()
+            .create()
+
+        // A thin line between the videos
+        dialog.listView.divider = ColorDrawable(Color.parseColor("#55888888"))
+        dialog.listView.dividerHeight =
+            activity.resources.displayMetrics.density.toInt().coerceAtLeast(1)
+        dialog.show()
     }
 
     private fun open(activity: AppCompatActivity, item: JSONObject) {
