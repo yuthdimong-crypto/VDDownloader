@@ -679,6 +679,8 @@ class MainActivity : AppCompatActivity() {
             val request = YoutubeDLRequest(url)
             request.addOption("--no-playlist")
             request.addOption("--no-warnings")
+            // Videos split into pieces (like Vimeo) download 4 pieces at a time
+            request.addOption("--concurrent-fragments", "4")
             request.addOption("-o", "${tempDir.absolutePath}/%(title).150B [%(id)s].%(ext)s")
 
             if (audioOnly) {
