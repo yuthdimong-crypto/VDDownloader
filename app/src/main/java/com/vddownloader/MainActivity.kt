@@ -25,6 +25,8 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -69,6 +71,19 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("vd_settings", Context.MODE_PRIVATE) }
 
     private var engineReady = false
+
+    // Opens the phone's folder picker, then goes back to Settings
+    private val folderPicker: ActivityResultLauncher<Uri?> =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+            if (tree != null) {
+                try {
+                    Folder.set(this, tree)
+                } catch (e: Exception) {
+                    toast(Lang.t("Cannot use this folder", "មិនអាចប្រើថតនេះបានទេ"))
+                }
+            }
+            showSettings()
+        }
 
     // True while downloads or an update are running
     private var busy = false
@@ -159,7 +174,8 @@ class MainActivity : AppCompatActivity() {
         SettingsScreen(
             this, prefs,
             { if (updateBtn.isEnabled) manualUpdate() },
-            { applySavedNightMode() }
+            { applySavedNightMode() },
+            { folderPicker.launch(null) }
         ).show()
     }
     // Switches the app theme to match the saved Dark mode setting
@@ -756,6 +772,13 @@ class MainActivity : AppCompatActivity() {
         val ext = file.extension.lowercase()
         val fallbackMime = if (audioOnly) "audio/mpeg" else "video/mp4"
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: fallbackMime
+
+        // A folder picked in Settings comes first; if it fails, use the normal place
+        val picked = Folder.save(this, file, mime)
+        if (picked != null) {
+            History.add(this, file.name, picked, mime)
+            return true
+        }
 
         val collection: Uri
         val folder: String
