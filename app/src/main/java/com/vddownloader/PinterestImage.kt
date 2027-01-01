@@ -13,8 +13,11 @@ object PinterestImage {
         return host == "pin.it" || Regex("""(^|\.)pinterest\.[a-z.]+$""").containsMatchIn(host)
     }
 
-    // Returns the saved file, or null when the picture could not be read
-    fun download(url: String, dir: File): File? = try {
+    // What the pin page says: its address, title and picture
+    class Pin(val address: String, val title: String, val picture: String)
+
+    // Returns null when the page has no Pinterest picture
+    fun read(url: String): Pin? = try {
         val page = open(url)
         val html = page.inputStream.bufferedReader().use { it.readText() }
         val finalUrl = page.url.toString()
@@ -24,21 +27,26 @@ object PinterestImage {
         val picture = meta(html, "og:image")?.takeIf {
             it.startsWith("https://") && URL(it).host.endsWith("pinimg.com")
         }
-        if (picture == null) {
-            null
-        } else {
+        picture?.let { Pin(finalUrl, meta(html, "og:title") ?: "Pinterest image", it) }
+    } catch (e: Exception) {
+        null
+    }
+
+    // Returns the saved file, or null when the picture could not be read
+    fun download(url: String, dir: File): File? = try {
+        read(url)?.let { pin ->
             // The full size picture is tried first, then the one shown on the page
-            val full = picture.replace(Regex("""/\d+x/"""), "/originals/")
-            val id = Regex("""/pin/(?:[^/?]*--)?(\d+)""").find(finalUrl)?.groupValues?.get(1)
+            val full = pin.picture.replace(Regex("""/\d+x/"""), "/originals/")
+            val id = Regex("""/pin/(?:[^/?]*--)?(\d+)""").find(pin.address)?.groupValues?.get(1)
                 ?: System.currentTimeMillis().toString()
-            val title = (meta(html, "og:title") ?: "Pinterest image")
+            val title = pin.title
                 .replace(Regex("""[\\/:*?"<>|\r\n\t]"""), " ")
                 .trim()
                 .take(60)
                 .ifEmpty { "Pinterest image" }
 
             dir.mkdirs()
-            save(full, dir, "$title [$id]") ?: save(picture, dir, "$title [$id]")
+            save(full, dir, "$title [$id]") ?: save(pin.picture, dir, "$title [$id]")
         }
     } catch (e: Exception) {
         null
