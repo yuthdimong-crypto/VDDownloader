@@ -7,17 +7,18 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
-import android.provider.OpenableColumns
 import android.text.TextUtils
 import android.util.Size
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -240,7 +241,8 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
 
     private val holders = HashMap<Downloads.Item, Holder>()
     private var shown = ""
-    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newFixedThreadPool(3)
 
     fun show() {
         page.orientation = LinearLayout.VERTICAL
@@ -511,30 +513,32 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
         val details = text("$date  •  $type", 12f, soft)
         column.addView(details)
 
-        // Size and picture are read away from the screen thread
+        // Size and picture are read away from the screen thread.
+        // The size is shown first, so a slow picture never holds it back
         if (!worker.isShutdown) worker.execute {
             var bytes = 0L
             try {
-                activity.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
-                    if (it.moveToFirst()) bytes = it.getLong(0)
-                }
+                activity.contentResolver.openFileDescriptor(uri, "r")?.use { bytes = it.statSize }
             } catch (e: Exception) {
                 // The file was deleted or moved
             }
-            var picture: Bitmap? = null
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= 29) {
-                    picture = activity.contentResolver.loadThumbnail(uri, Size(320, 320), null)
-                }
-            } catch (e: Exception) {
-                // Music files often have no picture
-            }
-            image.post {
-                picture?.let { image.setImageBitmap(it) }
+            main.post {
                 if (bytes > 0) details.text = "$date  •  $type  •  " +
                     String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
             }
+            val picture = pictureOf(uri, mime)
+            if (picture != null) main.post { image.setImageBitmap(picture) }
         }
+
+        // A symbol shows until the picture is ready, or when there is none
+        val holderBox = card.getChildAt(0)
+        card.removeViewAt(0)
+        val frame = FrameLayout(activity)
+        val symbol = text(if (mime.startsWith("audio/")) "♪" else "▶", 28f, accent, true)
+        symbol.gravity = Gravity.CENTER
+        frame.addView(symbol, FrameLayout.LayoutParams(dp(82), dp(104)))
+        frame.addView(holderBox, FrameLayout.LayoutParams(dp(82), dp(104)))
+        card.addView(frame, 0, LinearLayout.LayoutParams(dp(82), dp(104)))
 
         val buttons = LinearLayout(activity)
         buttons.setPadding(0, dp(6), 0, 0)
@@ -545,6 +549,41 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
         column.addView(buttons)
         image.setOnClickListener { History.open(activity, entry) }
         return card
+    }
+
+    // A small picture of the file: the phone's own thumbnail, or else a frame
+    // from the video, the cover of the song, or the image itself
+    private fun pictureOf(uri: Uri, mime: String): Bitmap? {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                return activity.contentResolver.loadThumbnail(uri, Size(320, 320), null)
+            } catch (e: Exception) {
+                // Try the other way below
+            }
+        }
+        return try {
+            if (mime.startsWith("image/")) {
+                val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                activity.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                }
+            } else {
+                val reader = MediaMetadataRetriever()
+                try {
+                    reader.setDataSource(activity, uri)
+                    val full = if (mime.startsWith("video/")) reader.getFrameAtTime(1_000_000)
+                    else reader.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                    full?.let {
+                        val width = 320
+                        Bitmap.createScaledBitmap(it, width, (it.height * width / it.width).coerceAtLeast(1), true)
+                    }
+                } finally {
+                    reader.release()
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun share(uri: Uri, mime: String) {
