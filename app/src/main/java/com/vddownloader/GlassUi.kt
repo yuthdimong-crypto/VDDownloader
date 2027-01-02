@@ -298,6 +298,51 @@ object GlassUi {
     ) {
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
+
+        val bar = bottomBar(activity, dark, 0, listOf(
+            { scroll.smoothScrollTo(0, 0) },
+            { showDownloads(activity) },
+            { History.show(activity) },
+            { onSettings() }
+        ))
+        val screen = activity.resources.displayMetrics.widthPixels
+        val width = if (screen > dp(600)) dp(600) else FrameLayout.LayoutParams.MATCH_PARENT
+        val params = FrameLayout.LayoutParams(width, dp(68), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        params.setMargins(dp(12), 0, dp(12), dp(10))
+        root.addView(bar, params)
+
+        // Leave room so the last card can scroll above the bar
+        content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, dp(92))
+    }
+
+    // Goes to the progress rows on the home screen
+    fun showDownloads(activity: AppCompatActivity) {
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+        val scroll = root.getChildAt(0) as? ScrollView ?: return
+        val content = scroll.getChildAt(0) as? LinearLayout ?: return
+        // The progress rows are placed after the progress bar
+        val progress = content.findViewById<View>(R.id.progressBar)
+        val rows = content.getChildAt(content.indexOfChild(progress) + 1) as? ViewGroup
+        if (rows != null && rows.childCount > 0) {
+            scroll.smoothScrollTo(0, content.height)
+        } else {
+            android.widget.Toast.makeText(
+                activity,
+                Lang.t("No downloads running", "មិនមានការទាញយកទេ"),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    // The bar itself. active: 0 Home, 1 Downloads, 2 History, 3 Settings
+    fun bottomBar(
+        activity: AppCompatActivity,
+        dark: Boolean,
+        active: Int,
+        actions: List<() -> Unit>
+    ): LinearLayout {
+        val density = activity.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
         val accent = ContextCompat.getColor(activity, R.color.accent)
         val soft = Color.parseColor(if (dark) "#B6BEDD" else "#5B73AE")
 
@@ -309,8 +354,14 @@ object GlassUi {
         bar.background = LayerDrawable(arrayOf(base, glass(activity, 28, dark)))
         bar.setPadding(dp(6), dp(6), dp(6), dp(6))
 
-        fun item(kind: Int, label: String, active: Boolean, action: () -> Unit) {
-            val colour = if (active) accent else soft
+        val labels = listOf(
+            Lang.t("Home", "ទំព័រដើម"),
+            Lang.t("Downloads", "ការទាញយក"),
+            Lang.t("History", "ប្រវត្តិ"),
+            Lang.t("Settings", "ការកំណត់")
+        )
+        for ((kind, label) in labels.withIndex()) {
+            val colour = if (kind == active) accent else soft
             val view = TextView(activity)
             view.text = label
             view.textSize = 11f
@@ -322,37 +373,11 @@ object GlassUi {
             view.setCompoundDrawables(null, icon, null, null)
             view.compoundDrawablePadding = dp(2)
             view.setPadding(0, dp(6), 0, dp(4))
-            if (active) view.background = glass(activity, 22, dark)
-            view.setOnClickListener { action() }
+            if (kind == active) view.background = glass(activity, 22, dark)
+            view.setOnClickListener { actions[kind]() }
             bar.addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
-
-        item(0, Lang.t("Home", "ទំព័រដើម"), true) { scroll.smoothScrollTo(0, 0) }
-        item(1, Lang.t("Downloads", "ការទាញយក"), false) {
-            // The progress rows are placed after the progress bar
-            val progress = content.findViewById<View>(R.id.progressBar)
-            val rows = content.getChildAt(content.indexOfChild(progress) + 1) as? ViewGroup
-            if (rows != null && rows.childCount > 0) {
-                scroll.smoothScrollTo(0, content.height)
-            } else {
-                android.widget.Toast.makeText(
-                    activity,
-                    Lang.t("No downloads running", "មិនមានការទាញយកទេ"),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-        item(2, Lang.t("History", "ប្រវត្តិ"), false) { History.show(activity) }
-        item(3, Lang.t("Settings", "ការកំណត់"), false) { onSettings() }
-
-        val screen = activity.resources.displayMetrics.widthPixels
-        val width = if (screen > dp(600)) dp(600) else FrameLayout.LayoutParams.MATCH_PARENT
-        val params = FrameLayout.LayoutParams(width, dp(68), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-        params.setMargins(dp(12), 0, dp(12), dp(10))
-        root.addView(bar, params)
-
-        // Leave room so the last card can scroll above the bar
-        content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, dp(92))
+        return bar
     }
 
     // Soft blue and purple light behind the glass
