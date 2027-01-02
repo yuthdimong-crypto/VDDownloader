@@ -208,7 +208,7 @@ class SettingsScreen(
         val bar = GlassUi.bottomBar(activity, dark, 3, listOf(
             { dialog.dismiss() },
             { dialog.dismiss(); GlassUi.showDownloads(activity) },
-            { History.show(activity) },
+            { dialog.dismiss(); History.show(activity) },
             { }
         ))
         val barParams = LinearLayout.LayoutParams(width, dp(68))
@@ -229,7 +229,11 @@ class SettingsScreen(
             window.statusBarColor = Color.parseColor(if (dark) "#0F111A" else "#E9EEFF")
             window.navigationBarColor = Color.parseColor(if (dark) "#1B1530" else "#EFE6FF")
         }
-        dialog.setOnDismissListener { onClose() }
+        Downloads.settingsOpen = true
+        dialog.setOnDismissListener {
+            Downloads.settingsOpen = false
+            onClose()
+        }
         dialog.show()
     }
 

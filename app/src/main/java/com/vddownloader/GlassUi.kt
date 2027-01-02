@@ -315,23 +315,8 @@ object GlassUi {
         content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, dp(92))
     }
 
-    // Goes to the progress rows on the home screen
     fun showDownloads(activity: AppCompatActivity) {
-        val root = activity.findViewById<ViewGroup>(android.R.id.content)
-        val scroll = root.getChildAt(0) as? ScrollView ?: return
-        val content = scroll.getChildAt(0) as? LinearLayout ?: return
-        // The progress rows are placed after the progress bar
-        val progress = content.findViewById<View>(R.id.progressBar)
-        val rows = content.getChildAt(content.indexOfChild(progress) + 1) as? ViewGroup
-        if (rows != null && rows.childCount > 0) {
-            scroll.smoothScrollTo(0, content.height)
-        } else {
-            android.widget.Toast.makeText(
-                activity,
-                Lang.t("No downloads running", "មិនមានការទាញយកទេ"),
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
-        }
+        DownloadsScreen(activity, 0).show()
     }
 
     // The bar itself. active: 0 Home, 1 Downloads, 2 History, 3 Settings
@@ -376,6 +361,8 @@ object GlassUi {
             if (kind == active) view.background = glass(activity, 22, dark)
             view.setOnClickListener { actions[kind]() }
             bar.addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            // While downloading, this word shows the percent
+            if (kind == 1) Downloads.watch(view)
         }
         return bar
     }

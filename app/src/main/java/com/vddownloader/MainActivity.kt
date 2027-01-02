@@ -332,6 +332,8 @@ class MainActivity : AppCompatActivity() {
         }
         val parent = progressBar.parent as ViewGroup
         parent.addView(resultsBox, parent.indexOfChild(progressBar) + 1)
+        // Progress is shown on the Downloads page, not on the home screen
+        resultsBox.visibility = View.GONE
     }
 
     // Builds one label + progress bar per link, in the order they were pasted
@@ -594,6 +596,7 @@ class MainActivity : AppCompatActivity() {
         setDownloadButtonsEnabled(false)
         finished = false
         resetRows(urls)
+        Downloads.start(urls)
         DownloadService.begin(this, urls.size)
         refreshActionButton()
 
@@ -615,10 +618,12 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 }
                                 val tempDir = File(cacheDir, "dl_${System.nanoTime()}").apply { mkdirs() }
+                                Downloads.attach(index, tempDir.name)
                                 val result = runDownload(url, quality, audioOnly, tempDir) { percent ->
                                     runOnUiThread {
                                         setRowProgress(index, percent)
                                         DownloadService.progress(index, percent)
+                                        Downloads.progress(index, percent)
                                     }
                                 }
                                 // Counters and rows are only changed on the main thread
@@ -628,10 +633,12 @@ class MainActivity : AppCompatActivity() {
                                                                                 val stopped = result == "Failed: Cancelled"
                                         setRowText(index, if (stopped) Lang.t("✕ Cancelled", "✕ បានបោះបង់") else "✕ ${Lang.tr(result).take(90)}", Color.parseColor(if (stopped) "#6B7280" else "#E53935"))
                                         setRowProgress(index, 100)
+                                        Downloads.fail(index, if (stopped) Lang.t("✕ Cancelled", "✕ បានបោះបង់") else "✕ ${Lang.tr(result).take(90)}", stopped)
                                         if (!DownloadService.cancelled) setAlert(true, Lang.t("Error", "មានបញ្ហា"))
                                     } else {
                                         setRowText(index, Lang.t("✓ Saved to Gallery", "✓ បានរក្សាទុកក្នុង Gallery"), Color.parseColor("#16A34A"))
                                         setRowProgress(index, 100)
+                                        Downloads.done(index)
                                     }
                                     DownloadService.itemDone(index)
                                 }
@@ -687,14 +694,15 @@ class MainActivity : AppCompatActivity() {
             }
 
             // Stop here if Cancel was pressed while this link was waiting
-            if (!DownloadService.register(tempDir.name)) return "Failed: Cancelled"
+            if (!DownloadService.register(tempDir.name) || Downloads.cancelled(tempDir.name)) return "Failed: Cancelled"
 
             // Unique process id so several downloads can run at the same time
-            val response = YoutubeDL.getInstance().execute(request, tempDir.name) { progress, _, _ ->
+            val response = YoutubeDL.getInstance().execute(request, tempDir.name) { progress, _, line ->
                 onProgress(progress.toInt())
+                Downloads.line(tempDir.name, line)
             }
 
-            if (DownloadService.cancelled) return "Failed: Cancelled"
+            if (DownloadService.cancelled || Downloads.cancelled(tempDir.name)) return "Failed: Cancelled"
 
             if (response.exitCode != 0) {
                 return "Failed: ${response.err}"
@@ -728,7 +736,7 @@ class MainActivity : AppCompatActivity() {
                 "Done! Saved to $folder"
             }
         } catch (e: Exception) {
-            if (DownloadService.cancelled) return "Failed: Cancelled"
+            if (DownloadService.cancelled || Downloads.cancelled(tempDir.name)) return "Failed: Cancelled"
 
             // A Pinterest pin with no video is a picture
             if (!audioOnly && PinterestImage.matches(url) &&
@@ -777,7 +785,7 @@ class MainActivity : AppCompatActivity() {
     private fun savePinImage(url: String, tempDir: File): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val file = PinterestImage.download(url, tempDir) ?: return null
-        if (DownloadService.cancelled) return "Failed: Cancelled"
+        if (DownloadService.cancelled || Downloads.cancelled(tempDir.name)) return "Failed: Cancelled"
         val saved = runCatching { saveToGallery(file, false) }.getOrDefault(false)
         return if (saved) "Done! Saved to Pictures/VDDownloader" else null
     }
@@ -791,7 +799,7 @@ class MainActivity : AppCompatActivity() {
         // A folder picked in Settings comes first; if it fails, use the normal place
         val picked = Folder.save(this, file, mime)
         if (picked != null) {
-            History.add(this, file.name, picked, mime)
+            History.add(this, file.name, picked, mime, Downloads.platformOf(file.parentFile?.name))
             return true
         }
 
@@ -825,7 +833,7 @@ class MainActivity : AppCompatActivity() {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
             contentResolver.update(uri, done, null, null)
-            History.add(this, file.name, uri, mime)
+            History.add(this, file.name, uri, mime, Downloads.platformOf(file.parentFile?.name))
             true
         } catch (e: Exception) {
             contentResolver.delete(uri, null, null)

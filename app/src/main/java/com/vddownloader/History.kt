@@ -2,108 +2,76 @@ package com.vddownloader
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.net.Uri
-import android.text.SpannableString
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-// Remembers the files that were downloaded and shows them as a list
+// Remembers the files that were downloaded. They are shown on the Downloads page
 object History {
     private const val PREFS = "vd_history"
     private const val KEY = "items"
     private const val LIMIT = 100
 
-    private fun read(context: Context): JSONArray {
-        val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]")
-        return JSONArray(text ?: "[]")
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun items(context: Context): JSONArray = JSONArray(prefs(context).getString(KEY, "[]") ?: "[]")
+
+    private fun save(context: Context, list: JSONArray) {
+        prefs(context).edit().putString(KEY, list.toString()).apply()
     }
 
     // Newest first. Synchronized because several downloads can finish at the same time
     @Synchronized
-    fun add(context: Context, name: String, uri: Uri, mime: String) {
-        val old = read(context)
+    fun add(context: Context, name: String, uri: Uri, mime: String, platform: String = "") {
+        val old = items(context)
         val list = JSONArray()
         list.put(
             JSONObject()
                 .put("name", name)
                 .put("uri", uri.toString())
                 .put("mime", mime)
+                .put("platform", platform)
                 .put("time", System.currentTimeMillis())
         )
         for (i in 0 until minOf(old.length(), LIMIT - 1)) {
             list.put(old.getJSONObject(i))
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY, list.toString()).apply()
+        save(context, list)
     }
 
-    private fun colored(text: String, color: Int) = SpannableString(text).apply {
-        setSpan(ForegroundColorSpan(color), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    @Synchronized
+    fun remove(context: Context, uri: String) {
+        val old = items(context)
+        val list = JSONArray()
+        for (i in 0 until old.length()) {
+            val item = old.getJSONObject(i)
+            if (item.getString("uri") != uri) list.put(item)
+        }
+        save(context, list)
+    }
+
+    // Only the list is cleared, the videos stay in the Gallery
+    @Synchronized
+    fun clear(context: Context) {
+        prefs(context).edit().remove(KEY).apply()
     }
 
     // "Song [abc123].mp4" is shown as "Song". The saved file keeps its full name
-    private fun cleanName(name: String): String =
+    fun cleanName(name: String): String =
         name.substringBeforeLast('.')
             .replace(Regex("""\s*\[[^\[\]]*]$"""), "")
             .trim()
             .ifEmpty { name }
 
+    // Opens the Completed tab
     fun show(activity: AppCompatActivity) {
-        val list = read(activity)
-        val builder = AlertDialog.Builder(activity)
-            .setTitle(colored(Lang.t("History", "ប្រវត្តិ"), ContextCompat.getColor(activity, R.color.accent)))
-            .setPositiveButton(Lang.t("Close", "បិទ"), null)
-
-        if (list.length() == 0) {
-            builder.setMessage(Lang.t("No downloads yet", "មិនទាន់មានការទាញយកទេ")).show()
-            return
-        }
-
-        val date = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.US)
-        // Lighter green in dark mode so it stays easy to read
-        val night = activity.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val green = Color.parseColor(if (night) "#66BB6A" else "#2E7D32")
-        val grey = Color.parseColor(if (night) "#9CA3AF" else "#6B7280")
-        val labels = Array<CharSequence>(list.length()) { i ->
-            val item = list.getJSONObject(i)
-            val name = item.getString("name")
-            val type = name.substringAfterLast('.', "").uppercase()
-            // Small grey line under the name: date, time and file type
-            val info = colored("${date.format(Date(item.getLong("time")))}  •  $type", grey)
-            info.setSpan(RelativeSizeSpan(0.75f), 0, info.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            SpannableStringBuilder(colored(cleanName(name), green)).append("\n").append(info)
-        }
-        val dialog = builder.setItems(labels) { _, i -> open(activity, list.getJSONObject(i)) }
-            // Only the list is cleared, the videos stay in the Gallery
-            .setNeutralButton(Lang.t("Clear history", "លុបប្រវត្តិ")) { _, _ ->
-                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit().remove(KEY).apply()
-            }
-            .create()
-
-        // A thin line between the videos
-        dialog.listView.divider = ColorDrawable(Color.parseColor("#55888888"))
-        dialog.listView.dividerHeight =
-            activity.resources.displayMetrics.density.toInt().coerceAtLeast(1)
-        dialog.show()
+        DownloadsScreen(activity, 1).show()
     }
 
-    private fun open(activity: AppCompatActivity, item: JSONObject) {
+    fun open(activity: AppCompatActivity, item: JSONObject) {
         val uri = Uri.parse(item.getString("uri"))
         try {
             activity.contentResolver.openFileDescriptor(uri, "r")?.close()
