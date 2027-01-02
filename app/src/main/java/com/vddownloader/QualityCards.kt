@@ -47,6 +47,10 @@ object QualityCards {
         val dark = ContextCompat.getColor(activity, R.color.text_dark)
         val grey = ContextCompat.getColor(activity, R.color.text_secondary)
 
+        val isNight = (activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
         for ((index, button) in buttons.withIndex()) {
             val style = styles[index]
             val selected = style.mode == mode
@@ -56,7 +60,8 @@ object QualityCards {
                 cornerRadius = dp(16).toFloat()
                 // A light wash of the card colour works in both light and dark mode
                 setColor(Color.argb(if (selected) 80 else 36, Color.red(colour), Color.green(colour), Color.blue(colour)))
-                if (selected) setStroke(dp(2), accent)
+                // Selected: purple edge. Others: bright glass edge
+                if (selected) setStroke(dp(2), accent) else setStroke(dp(1), GlassUi.edge(isNight))
             }
             button.backgroundTintList = null
             button.stateListAnimator = null
@@ -112,10 +117,11 @@ object QualityCards {
         val chip = header.getChildAt(1) as TextView
         chip.background = GradientDrawable().apply {
             cornerRadius = dp(20).toFloat()
-            setColor(if (active) accent else Color.TRANSPARENT)
-            setStroke(dp(1), accent)
+            // Glass chip: a light purple wash when Auto is on
+            setColor(if (active) Color.argb(40, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.TRANSPARENT)
+            setStroke(dp(1), if (active) accent else Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent)))
         }
-        chip.setTextColor(if (active) Color.WHITE else accent)
+        chip.setTextColor(accent)
         chip.setOnClickListener { onAuto() }
     }
 
@@ -132,6 +138,7 @@ object QualityCards {
             Color.parseColor(style.top), Color.parseColor(style.bottom), Shader.TileMode.CLAMP)
         canvas.drawRoundRect(RectF(0f, 0f, 44f, 44f), 12f, 12f, paint)
         paint.shader = null
+        GlassUi.iconShine(canvas)
         paint.color = Color.WHITE
 
         when (style.mode) {

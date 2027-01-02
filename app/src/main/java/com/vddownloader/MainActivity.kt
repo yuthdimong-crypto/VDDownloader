@@ -158,6 +158,8 @@ class MainActivity : AppCompatActivity() {
         refreshQualityUi()
         refreshParallelUi()
         refreshActionButton()
+        // Crystal glass look, platform chips and bottom bar (GlassUi.kt)
+        GlassUi.apply(this, urlInput, downloadBtn, pasteBtn, parallelBtn, settingsBtn, btn4k) { showSettings() }
         handleShareIntent(intent)
         initEngine()
     }
