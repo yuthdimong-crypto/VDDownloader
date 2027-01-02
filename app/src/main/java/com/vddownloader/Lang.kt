@@ -37,7 +37,7 @@ object Lang {
         "All-in-One Video Downloader" to "កម្មវិធីទាញយកវីដេអូគ្រប់ក្នុងតែមួយ",
         "Download videos, audio, and reels in HD up to 4K, 1080p, 720p. Fast, free, and no watermark." to
             "ទាញយកវីដេអូ សំឡេង និង reels កម្រិត HD រហូតដល់ 4K, 1080p, 720p។ លឿន ឥតគិតថ្លៃ និងគ្មាន watermark។",
-        "Detect Link from Clipboard" to "រក Link ពី Clipboard",
+        "Detect Link from Clipboard" to "រកតំណដែលបានចម្លង",
         "Select Quality" to "ជ្រើសរើសគុណភាព",
         "4K\nDownload" to "4K\nទាញយក",
         "1080p HD\nDownload" to "1080p HD\nទាញយក",
