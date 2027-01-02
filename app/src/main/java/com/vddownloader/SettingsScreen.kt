@@ -29,7 +29,7 @@ import androidx.appcompat.app.AppCompatDialog
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 
-// The Settings page ("More"): one glass card per option
+// The Settings page: one glass card per option
 class SettingsScreen(
     private val activity: AppCompatActivity,
     private val prefs: SharedPreferences,
@@ -64,7 +64,7 @@ class SettingsScreen(
         list.orientation = LinearLayout.VERTICAL
         list.setPadding(dp(14), dp(12), dp(14), dp(12))
 
-        // Back arrow, "More" and the Settings chip
+        // Back arrow and title
         val top = LinearLayout(activity)
         top.gravity = Gravity.CENTER_VERTICAL
         top.setPadding(0, 0, 0, dp(8))
@@ -76,19 +76,11 @@ class SettingsScreen(
         back.setOnClickListener { dialog.dismiss() }
         top.addView(back)
         val heading = TextView(activity)
-        heading.text = Lang.t("More", "បន្ថែម")
+        heading.text = Lang.t("Settings", "ការកំណត់")
         heading.textSize = 24f
         heading.setTypeface(null, Typeface.BOLD)
         heading.setTextColor(navy)
         top.addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val chip = TextView(activity)
-        chip.text = Lang.t("⚙\uFE0E Settings", "⚙\uFE0E ការកំណត់")
-        chip.textSize = 14f
-        chip.setTypeface(null, Typeface.BOLD)
-        chip.setTextColor(purple)
-        chip.setPadding(dp(16), dp(10), dp(16), dp(10))
-        chip.background = GlassUi.glass(activity, 22, dark)
-        top.addView(chip)
         list.addView(top)
 
         fun add(view: View) {
@@ -202,17 +194,6 @@ class SettingsScreen(
         add(row(dark, INFO, Lang.t("About", "អំពី"), Lang.t("Version $version, share app", "កំណែ $version, ចែករំលែក app"), null) {
             showAbout()
         })
-
-        val close = TextView(activity)
-        close.text = Lang.t("CLOSE", "បិទ")
-        close.textSize = 15f
-        close.gravity = Gravity.CENTER
-        close.setTypeface(null, Typeface.BOLD)
-        close.setTextColor(Color.WHITE)
-        close.background = ContextCompat.getDrawable(activity, R.drawable.bg_gradient)
-        close.setPadding(0, dp(13), 0, dp(13))
-        close.setOnClickListener { dialog.dismiss() }
-        add(close)
 
         val scroll = ScrollView(activity)
         scroll.addView(list)
