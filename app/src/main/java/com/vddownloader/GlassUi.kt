@@ -1,6 +1,7 @@
 package com.vddownloader
 
 import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -13,6 +14,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -35,15 +37,15 @@ import androidx.core.content.ContextCompat
 // soft gradient background, see-through cards, platform chips and a bottom bar
 object GlassUi {
 
-    private class Platform(val letter: String, val name: String, val top: String, val bottom: String)
+    private class Platform(val file: String, val letter: String, val name: String, val top: String, val bottom: String)
 
     private val platforms = listOf(
-        Platform("T", "TikTok", "#3A3A46", "#0B0B10"),
-        Platform("I", "Instagram", "#A445E8", "#FF5A7A"),
-        Platform("X", "X (Twitter)", "#3A3A46", "#0B0B10"),
-        Platform("Y", "YouTube", "#FF5560", "#E8101F"),
-        Platform("F", "Facebook", "#3AAEFF", "#1369F0"),
-        Platform("P", "Pinterest", "#FF4B5C", "#D7001D")
+        Platform("logo_tiktok", "T", "TikTok", "#3A3A46", "#0B0B10"),
+        Platform("logo_instagram", "I", "Instagram", "#A445E8", "#FF5A7A"),
+        Platform("logo_x", "X", "X (Twitter)", "#3A3A46", "#0B0B10"),
+        Platform("logo_youtube", "Y", "YouTube", "#FF5560", "#E8101F"),
+        Platform("logo_facebook", "F", "Facebook", "#3AAEFF", "#1369F0"),
+        Platform("logo_pinterest", "P", "Pinterest", "#FF4B5C", "#D7001D")
     )
 
     private const val ALL_PLATFORMS =
@@ -262,12 +264,27 @@ object GlassUi {
             )
             square.cornerRadius = dp(11).toFloat()
             square.setStroke(dp(1), Color.parseColor("#80FFFFFF"))
-            row.addView(chip(platform.letter, platform.name, square, Color.WHITE), cell())
+            // If you add your own picture, for example res/drawable/logo_tiktok.png,
+            // it is shown instead of the letter
+            val own = ownPicture(activity, platform.file)
+            val item = if (own == null) chip(platform.letter, platform.name, square, Color.WHITE)
+                else chip("", platform.name, own, Color.WHITE)
+            row.addView(item, cell())
         }
         val more = chip("•••", Lang.t("More", "ទៀត"), glass(activity, 11, dark), accent)
         more.setOnClickListener { showAll() }
         row.addView(more, cell())
         card.addView(row)
+    }
+
+    // A picture added to res/drawable by the app owner, or null when there is none
+    private fun ownPicture(activity: AppCompatActivity, name: String): Drawable? {
+        val id = activity.resources.getIdentifier(name, "drawable", activity.packageName)
+        if (id == 0) return null
+        val options = BitmapFactory.Options()
+        options.inScaled = false
+        val bitmap = BitmapFactory.decodeResource(activity.resources, id, options) ?: return null
+        return BitmapDrawable(activity.resources, bitmap)
     }
 
     // Home / Downloads / History / Settings
