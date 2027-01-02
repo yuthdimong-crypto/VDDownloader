@@ -7,7 +7,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
@@ -26,7 +28,6 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.content.ContextCompat
@@ -644,50 +645,120 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
 
     // Clearing empties the whole list, so ask first
     private fun askClear() {
-        AlertDialog.Builder(activity)
-            .setTitle(Lang.t("Clear history?", "លុបប្រវត្តិ?"))
-            .setMessage(Lang.t("The list will be emptied. Your files stay on the phone.",
-                "បញ្ជីនឹងត្រូវលុប ប៉ុន្តែ file នៅក្នុងទូរស័ព្ទដដែល។"))
-            .setPositiveButton(Lang.t("Clear", "លុប")) { _, _ ->
-                History.clear(activity)
-                shown = ""
-                refresh()
-            }
-            .setNegativeButton(Lang.t("Close", "បិទ"), null)
-            .show()
+        glassDialog(
+            activity,
+            Lang.t("Clear history?", "លុបប្រវត្តិ?"),
+            Lang.t("The list will be emptied. Your files stay on the phone.",
+                "បញ្ជីនឹងត្រូវលុប ប៉ុន្តែ file នៅក្នុងទូរស័ព្ទដដែល។"),
+            listOf(
+                GlassChoice(Lang.t("Clear", "លុប"), red) {
+                    History.clear(activity)
+                    shown = ""
+                    refresh()
+                },
+                GlassChoice(Lang.t("Close", "បិទ"), accent) {}
+            )
+        )
     }
 
     // Deleting removes the file from the phone, so always ask first
     private fun askDelete(uri: Uri, name: String) {
-        AlertDialog.Builder(activity)
-            .setTitle(Lang.t("Delete this file?", "លុប file នេះ?"))
-            .setMessage(name)
-            .setPositiveButton(Lang.t("Delete file", "លុប file")) { _, _ ->
-                val deleted = try {
-                    if (DocumentsContract.isDocumentUri(activity, uri)) {
-                        DocumentsContract.deleteDocument(activity.contentResolver, uri)
-                    } else {
-                        activity.contentResolver.delete(uri, null, null) > 0
+        glassDialog(
+            activity,
+            Lang.t("Delete this file?", "លុប file នេះ?"),
+            name,
+            listOf(
+                GlassChoice(Lang.t("Delete file", "លុប file"), red) {
+                    val deleted = try {
+                        if (DocumentsContract.isDocumentUri(activity, uri)) {
+                            DocumentsContract.deleteDocument(activity.contentResolver, uri)
+                        } else {
+                            activity.contentResolver.delete(uri, null, null) > 0
+                        }
+                    } catch (e: Exception) {
+                        false
                     }
-                } catch (e: Exception) {
-                    false
-                }
-                if (deleted) {
+                    if (deleted) {
+                        History.remove(activity, uri.toString())
+                        shown = ""
+                        refresh()
+                    } else {
+                        toast(Lang.t("Could not delete the file", "មិនអាចលុប file បានទេ"))
+                    }
+                },
+                GlassChoice(Lang.t("Remove from list only", "ដកចេញពីបញ្ជីប៉ុណ្ណោះ"), accent) {
                     History.remove(activity, uri.toString())
                     shown = ""
                     refresh()
-                } else {
-                    toast(Lang.t("Could not delete the file", "មិនអាចលុប file បានទេ"))
-                }
-            }
-            .setNeutralButton(Lang.t("Remove from list only", "ដកចេញពីបញ្ជីប៉ុណ្ណោះ")) { _, _ ->
-                History.remove(activity, uri.toString())
-                shown = ""
-                refresh()
-            }
-            .setNegativeButton(Lang.t("Close", "បិទ"), null)
-            .show()
+                },
+                GlassChoice(Lang.t("Close", "បិទ"), accent) {}
+            )
+        )
     }
 
     private fun toast(message: String) = Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+}
+
+// One button in a glass pop-up
+class GlassChoice(val label: String, val colour: Int, val action: () -> Unit)
+
+// A pop-up in the same crystal glass style as the pages
+fun glassDialog(activity: AppCompatActivity, title: String, message: String, choices: List<GlassChoice>) {
+    val density = activity.resources.displayMetrics.density
+    fun dp(value: Int) = (value * density).toInt()
+    val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val dialog = AppCompatDialog(activity, R.style.Theme_VDDownloader)
+
+    val box = LinearLayout(activity)
+    box.orientation = LinearLayout.VERTICAL
+    box.setPadding(dp(20), dp(20), dp(20), dp(12))
+    // A nearly solid base keeps the words easy to read over the page behind
+    val base = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        if (dark) intArrayOf(Color.parseColor("#F21B1E33"), Color.parseColor("#F2241D3D"))
+        else intArrayOf(Color.parseColor("#F2F3F6FF"), Color.parseColor("#F2E3ECFF"), Color.parseColor("#F2F3ECFF"))
+    )
+    base.cornerRadius = dp(24).toFloat()
+    box.background = LayerDrawable(arrayOf(base, GlassUi.glass(activity, 24, dark)))
+
+    fun line(value: String, size: Float, colour: Int): TextView {
+        val view = TextView(activity)
+        view.text = value
+        view.textSize = size
+        view.setTextColor(colour)
+        view.gravity = Gravity.CENTER
+        return view
+    }
+
+    val heading = line(title, 19f, ContextCompat.getColor(activity, R.color.text_dark))
+    heading.setTypeface(null, Typeface.BOLD)
+    box.addView(heading)
+    val body = line(message, 14f, Color.parseColor(if (dark) "#B6BEDD" else "#4B639E"))
+    body.maxLines = 4
+    body.ellipsize = TextUtils.TruncateAt.END
+    body.setPadding(0, dp(8), 0, dp(8))
+    box.addView(body)
+
+    for (choice in choices) {
+        val button = line(choice.label, 15f, choice.colour)
+        button.setTypeface(null, Typeface.BOLD)
+        button.background = GlassUi.glass(activity, 22, dark)
+        button.setOnClickListener {
+            dialog.dismiss()
+            choice.action()
+        }
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+        params.topMargin = dp(8)
+        box.addView(button, params)
+    }
+
+    dialog.supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
+    dialog.setContentView(box)
+    dialog.window?.let { window ->
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val screen = activity.resources.displayMetrics.widthPixels
+        window.setLayout(minOf(screen - dp(48), dp(420)), ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+    dialog.show()
 }
