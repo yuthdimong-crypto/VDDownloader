@@ -384,10 +384,7 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
                     val clear = text(Lang.t("Clear history", "លុបប្រវត្តិ"), 13f, accent, true)
                     clear.gravity = Gravity.END
                     clear.setPadding(0, dp(10), dp(6), 0)
-                    clear.setOnClickListener {
-                        History.clear(activity)
-                        refresh()
-                    }
+                    clear.setOnClickListener { askClear() }
                     list.addView(clear)
                 }
                 for (i in 0 until history.length()) add(doneCard(history.getJSONObject(i)))
@@ -554,7 +551,7 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
 
         val date = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.US).format(Date(entry.getLong("time")))
         val type = name.substringAfterLast('.', "").uppercase()
-        val details = text("$date  •  $type", 12f, soft)
+        val details = text("$date • $type", 11f, soft)
         column.addView(details)
 
         // Size and picture are read away from the screen thread.
@@ -567,8 +564,9 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
                 // The file was deleted or moved
             }
             main.post {
-                if (bytes > 0) details.text = "$date  •  $type  •  " +
-                    String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+                // \u00A0 keeps the number and "MB" on the same line
+                if (bytes > 0) details.text = "$date • $type • " +
+                    String.format(Locale.US, "%.1f\u00A0MB", bytes / 1048576.0)
             }
             val picture = pictureOf(uri, mime)
             if (picture != null) main.post { image.setImageBitmap(picture) }
@@ -642,6 +640,21 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
         } catch (e: Exception) {
             toast(Lang.t("Cannot share this file", "មិនអាចចែករំលែក file នេះបានទេ"))
         }
+    }
+
+    // Clearing empties the whole list, so ask first
+    private fun askClear() {
+        AlertDialog.Builder(activity)
+            .setTitle(Lang.t("Clear history?", "លុបប្រវត្តិ?"))
+            .setMessage(Lang.t("The list will be emptied. Your files stay on the phone.",
+                "បញ្ជីនឹងត្រូវលុប ប៉ុន្តែ file នៅក្នុងទូរស័ព្ទដដែល។"))
+            .setPositiveButton(Lang.t("Clear", "លុប")) { _, _ ->
+                History.clear(activity)
+                shown = ""
+                refresh()
+            }
+            .setNegativeButton(Lang.t("Close", "បិទ"), null)
+            .show()
     }
 
     // Deleting removes the file from the phone, so always ask first

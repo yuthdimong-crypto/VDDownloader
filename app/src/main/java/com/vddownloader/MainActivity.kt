@@ -631,9 +631,9 @@ class MainActivity : AppCompatActivity() {
                                     if (result.startsWith("Failed")) {
                                         failed++
                                                                                 val stopped = result == "Failed: Cancelled"
-                                        setRowText(index, if (stopped) Lang.t("✕ Cancelled", "✕ បានបោះបង់") else "✕ ${Lang.tr(result).take(90)}", Color.parseColor(if (stopped) "#6B7280" else "#E53935"))
+                                        setRowText(index, if (stopped) Lang.t("✕ Cancelled", "✕ បានបោះបង់") else "✕ ${shortError(result)}", Color.parseColor(if (stopped) "#6B7280" else "#E53935"))
                                         setRowProgress(index, 100)
-                                        Downloads.fail(index, if (stopped) Lang.t("✕ Cancelled", "✕ បានបោះបង់") else "✕ ${Lang.tr(result).take(90)}", stopped)
+                                        Downloads.fail(index, if (stopped) Lang.t("✕ Cancelled", "✕ បានបោះបង់") else "✕ ${shortError(result)}", stopped)
                                         if (!DownloadService.cancelled) setAlert(true, Lang.t("Error", "មានបញ្ហា"))
                                     } else {
                                         setRowText(index, Lang.t("✓ Saved to Gallery", "✓ បានរក្សាទុកក្នុង Gallery"), Color.parseColor("#16A34A"))
@@ -659,6 +659,34 @@ class MainActivity : AppCompatActivity() {
             setDownloadButtonsEnabled(true)
         }
     }
+    // Turns the long text from yt-dlp into one short message
+    private fun shortError(result: String): String {
+        fun has(vararg words: String) = words.any { result.contains(it, ignoreCase = true) }
+        return when {
+            has("not a bot") -> Lang.t(
+                "The website is blocking downloads right now. Try again later",
+                "គេហទំព័រកំពុងទប់ការទាញយក។ សូមសាកម្ដងទៀតពេលក្រោយ")
+            has("age-restricted", "age restricted", "confirm your age") -> Lang.t(
+                "Age-restricted video. The app cannot download it",
+                "វីដេអូកំណត់អាយុ។ App មិនអាចទាញយកបានទេ")
+            has("private video", "video is private", "logged-in", "log in", "login required", "registered users") -> Lang.t(
+                "This video needs a login. The app cannot download it",
+                "វីដេអូនេះត្រូវ login។ App មិនអាចទាញយកបានទេ")
+            has("video unavailable", "has been removed", "HTTP Error 404") -> Lang.t(
+                "Video not found or removed",
+                "រកវីដេអូមិនឃើញ ឬត្រូវបានលុប")
+            has("HTTP Error 403") -> Lang.t(
+                "The website refused. Try Updated engine in Settings",
+                "គេហទំព័របដិសេធ។ សូមសាក Updated engine ក្នុង Settings")
+            has("timed out", "failed to resolve", "getaddrinfo", "network is unreachable", "connection reset", "connection refused") -> Lang.t(
+                "Internet problem. Check your connection",
+                "បញ្ហា Internet។ សូមពិនិត្យការភ្ជាប់")
+            has("No space left") -> Lang.t("Phone storage is full", "ទូរស័ព្ទពេញហើយ")
+            has("Unsupported URL") -> Lang.t("This link is not supported", "មិនគាំទ្រ link នេះទេ")
+            else -> Lang.tr(result).take(90)
+        }
+    }
+
     // onProgress is called with a percentage (0 to 100) while the file downloads
     private fun runDownload(
         url: String,
