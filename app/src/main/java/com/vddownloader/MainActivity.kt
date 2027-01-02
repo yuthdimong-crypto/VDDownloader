@@ -490,24 +490,8 @@ class MainActivity : AppCompatActivity() {
             ColorStateList.valueOf(ContextCompat.getColor(this, R.color.card_bg))
         settingsBtn.setPadding(side, 0, side, 0)
 
-        // Quality buttons: same height, pill shape, visible in light and dark mode
-        btnMp3.text = Lang.t("MP3\nAudio", "MP3\nសំឡេង")
-        val pad = (4 * density).toInt()
-        val pairs = listOf("2160" to btn4k, "1080" to btn1080, "720" to btn720, "mp3" to btnMp3)
-        for ((value, button) in pairs) {
-            val selected = value == mode
-            val bg = if (selected) R.color.accent else R.color.app_bg
-            val fg = if (selected) Color.WHITE else ContextCompat.getColor(this, R.color.text_dark)
-            button.background = ContextCompat.getDrawable(this, R.drawable.bg_button_pill)
-            button.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, bg))
-            button.setTextColor(fg)
-            button.setPadding(pad, pad, pad, pad)
-            val lp = button.layoutParams
-            lp.height = (64 * density).toInt()
-            // No shadow: the row was cutting it off, which made the edges look clipped
-            button.stateListAnimator = null
-            button.layoutParams = lp
-        }
+        // Quality cards and the Auto chip are drawn in QualityCards.kt
+        QualityCards.show(this, listOf(btn4k, btn1080, btn720, btnMp3), mode) { selectMode("auto") }
     }
 
     // ---------- Engine & yt-dlp update ----------
