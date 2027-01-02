@@ -1,5 +1,6 @@
 package com.vddownloader
 
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -32,6 +33,7 @@ import androidx.core.content.ContextCompat
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -47,13 +49,52 @@ object Downloads {
     class Item(val index: Int, val url: String) {
         val platform = Downloads.platformName(url)
         var title = url
-        var picture: Bitmap? = null
+        @Volatile var picture: Bitmap? = null
         var percent = 0
         var speed = ""
         var error: String? = null
         var stopped = false
         @Volatile var cancelled = false
         @Volatile var processId: String? = null
+        // Addresses of the files this link was saved as
+        val saved = mutableListOf<String>()
+    }
+
+    // Counts the pictures written to disk, so an open page knows to redraw
+    var pictures = 0
+        private set
+    @Volatile private var appContext: Context? = null
+
+    // The website's picture is kept for the Completed list
+    fun pictureFile(context: Context, uri: String): File =
+        File(File(context.filesDir, "thumbs").apply { mkdirs() }, "${uri.hashCode()}.jpg")
+
+    fun keepPicture(context: Context, uri: Uri, processId: String?) {
+        val item = processId?.let { byProcess[it] } ?: return
+        appContext = context.applicationContext
+        synchronized(item) {
+            item.saved.add(uri.toString())
+            writePictures(item)
+        }
+    }
+
+    // Runs when the file is saved and again when the picture arrives, whichever is later
+    private fun writePictures(item: Item) {
+        val context = appContext ?: return
+        val picture = item.picture ?: return
+        for (uri in item.saved) {
+            try {
+                pictureFile(context, uri).outputStream().use {
+                    picture.compress(Bitmap.CompressFormat.JPEG, 85, it)
+                }
+            } catch (e: Exception) {
+                // The list still works without the picture
+            }
+        }
+        if (item.saved.isNotEmpty()) main.post {
+            pictures++
+            changed()
+        }
     }
 
     val items = mutableListOf<Item>()
@@ -183,9 +224,12 @@ object Downloads {
                     val json = JSONObject(YoutubeDL.getInstance().execute(request).out)
                     val name = if (json.isNull("title")) "" else json.optString("title")
                     val picture = if (json.isNull("thumbnail")) null else download(json.optString("thumbnail"))
+                    synchronized(item) {
+                        item.picture = picture
+                        writePictures(item)
+                    }
                     main.post {
                         if (name.isNotEmpty()) item.title = name
-                        item.picture = picture
                         changed()
                     }
                 } catch (e: Exception) {
@@ -323,7 +367,7 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
     // Rebuilds only when a card appears, leaves or changes kind, so buttons stay easy to tap
     private fun refresh() {
         val history = History.items(activity)
-        val key = "$tab|${history.length()}|" +
+        val key = "$tab|${history.length()}|${Downloads.pictures}|" +
             Downloads.items.joinToString { "${it.index}:${it.error != null}:${it.cancelled}" } + "|" +
             (if (history.length() > 0) history.getJSONObject(0).optString("uri") else "")
         if (key != shown) {
@@ -554,6 +598,8 @@ class DownloadsScreen(private val activity: AppCompatActivity, private var tab: 
     // A small picture of the file: the phone's own thumbnail, or else a frame
     // from the video, the cover of the song, or the image itself
     private fun pictureOf(uri: Uri, mime: String): Bitmap? {
+        val kept = Downloads.pictureFile(activity, uri.toString())
+        if (kept.exists()) BitmapFactory.decodeFile(kept.path)?.let { return it }
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             try {
                 return activity.contentResolver.loadThumbnail(uri, Size(320, 320), null)

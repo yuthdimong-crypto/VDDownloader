@@ -800,6 +800,7 @@ class MainActivity : AppCompatActivity() {
         val picked = Folder.save(this, file, mime)
         if (picked != null) {
             History.add(this, file.name, picked, mime, Downloads.platformOf(file.parentFile?.name))
+            Downloads.keepPicture(this, picked, file.parentFile?.name)
             return true
         }
 
@@ -834,6 +835,7 @@ class MainActivity : AppCompatActivity() {
             }
             contentResolver.update(uri, done, null, null)
             History.add(this, file.name, uri, mime, Downloads.platformOf(file.parentFile?.name))
+            Downloads.keepPicture(this, uri, file.parentFile?.name)
             true
         } catch (e: Exception) {
             contentResolver.delete(uri, null, null)
